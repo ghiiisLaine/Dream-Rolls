@@ -1,20 +1,30 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Dream Rolls POS & Ledger (PWA)
 
-# Run and deploy your AI Studio app
+Offline-first Point-of-Sale, Batch Allocation, Chilled Shelf-Life Monitor, Express Pickup Queue, and Automated Double-Entry Centavo Ledger for **Dream Rolls Classic Crepe Rolls (Sta. Mesa, Manila)**.
 
-This contains everything you need to run your app locally.
+## Live App (HTTPS PWA)
 
-View your app in AI Studio: https://ai.studio/apps/517fcc16-6459-4d0e-8a3e-cbb418faf85e
+- **Live URL:** https://dream-rolls.vercel.app
+- **Vercel Dashboard:** https://vercel.com/ghiiislaine/dream-rolls
+
+### Install as a Standalone App
+- **Windows / Mac / Chromebook (Chrome or Edge):** Open https://dream-rolls.vercel.app and click **Install POS App** / **Install PWA** in the top-right header (or the install icon in the address bar).
+- **Android (Chrome):** Open https://dream-rolls.vercel.app and tap **Install POS App** (or menu **⋮ → Install app**).
+- **iPad / iPhone (Safari):** Open https://dream-rolls.vercel.app, tap **Share**, and select **Add to Home Screen**.
 
 ## Run Locally
 
-**Prerequisites:**  Node.js
-
+**Prerequisites:** Node.js
 
 1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+   ```bash
+   npm install
+   ```
+2. Start the development server:
+   ```bash
+   npm run dev
+   ```
+3. Build for production (generates PWA `manifest.webmanifest` and Workbox `sw.js`):
+   ```bash
+   npm run build
+   ```
