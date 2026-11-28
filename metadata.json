@@ -1,0 +1,6 @@
+{
+  "name": "Dream Rolls POS & Ledger",
+  "description": "Offline-first Point-of-Sale, Batch Allocation, Chilled Shelf-Life Monitor, Express Pickup Queue, and Automated Double-Entry Centavo Ledger PWA for Dream Rolls Classic Crepe Rolls in Sta. Mesa, Manila.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

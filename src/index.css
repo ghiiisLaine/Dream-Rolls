@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-cream: #FFFDF7;
+  --color-cream-muted: #F9F3E9;
+  --color-cream-border: #EBDCCB;
+  --color-espresso: #2A1815;
+  --color-cocoa: #765F59;
+  --color-cherry: #9E1B24;
+  --color-cherry-dark: #82141C;
+  --color-cornflower: #4B77BE;
+  --color-blush: #F48296;
+}
+
+:root {
+  --bg-cream: #FFFDF7;
+  --grid-line: #F2E8D9;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-cream);
+  color: #2A1815;
+}
+
+.dreamrolls-grid-bg {
+  background-color: #FFFDF7;
+  background-image:
+    linear-gradient(to right, rgba(235, 220, 203, 0.45) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(235, 220, 203, 0.45) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
