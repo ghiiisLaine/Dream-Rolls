@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Dream Rolls POS & Ledger",
+  "productName": "Dream Rolls POS",
   "version": "1.0.0",
   "identifier": "com.dreamrolls.posledger",
   "build": {
