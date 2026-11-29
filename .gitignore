@@ -11,3 +11,6 @@ coverage/
 *.db-shm
 .aistudio/
 .vercel/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/icons/

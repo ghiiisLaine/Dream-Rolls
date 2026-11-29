@@ -7,6 +7,7 @@ import {
   replaceOutboxInIdb,
   saveSnapshotToIdb,
 } from '../lib/idb.ts';
+import { apiFetch, isTauriRuntime } from '../lib/apiClient.ts';
 import { renderAnalyticsChartsToPng } from '../lib/chartCanvas.ts';
 import {
   computeEffectiveStock,
@@ -153,7 +154,7 @@ export function useDreamRollsStore() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [operatorName, setOperatorName] = useState('Terminal 1 — Sta. Mesa');
 
-  const isOffline = !browserOnline || simulatedOffline;
+  const isOffline = isTauriRuntime() ? simulatedOffline : (!browserOnline || simulatedOffline);
   const syncingRef = useRef(false);
 
   const pushToast = useCallback((toast: Omit<ToastMessage, 'id'>) => {
@@ -188,7 +189,7 @@ export function useDreamRollsStore() {
   const fetchSnapshot = useCallback(async (silent = false) => {
     try {
       if (!silent) setLoading(true);
-      const res = await fetch('/api/snapshot');
+      const res = await apiFetch('/api/snapshot');
       if (!res.ok) throw new Error('Unable to load Dream Rolls server snapshot');
       const data = (await res.json()) as StoreSnapshot;
       setSnapshot(data);
@@ -270,7 +271,7 @@ export function useDreamRollsStore() {
         }
 
         try {
-          const res = await fetch(endpoint, {
+          const res = await apiFetch(endpoint, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
@@ -420,7 +421,7 @@ export function useDreamRollsStore() {
         };
       }
 
-      const res = await fetch('/api/pos/sales', {
+      const res = await apiFetch('/api/pos/sales', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -502,7 +503,7 @@ export function useDreamRollsStore() {
         return true;
       }
 
-      const res = await fetch(`/api/preorders/${preorderId}/pickup`, {
+      const res = await apiFetch(`/api/preorders/${preorderId}/pickup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -549,7 +550,7 @@ export function useDreamRollsStore() {
         });
         return null;
       }
-      const res = await fetch('/api/preorders', {
+      const res = await apiFetch('/api/preorders', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -599,7 +600,7 @@ export function useDreamRollsStore() {
         });
         return false;
       }
-      const res = await fetch('/api/batches', {
+      const res = await apiFetch('/api/batches', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...input, operatorName }),
@@ -630,7 +631,7 @@ export function useDreamRollsStore() {
         pushToast({ kind: 'warning', title: 'Reconnect to reallocate stock pools' });
         return false;
       }
-      const res = await fetch(`/api/batches/${batchId}/reallocate`, {
+      const res = await apiFetch(`/api/batches/${batchId}/reallocate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ direction, quantity }),
@@ -661,7 +662,7 @@ export function useDreamRollsStore() {
         pushToast({ kind: 'warning', title: 'Reconnect to post spoilage write-off' });
         return false;
       }
-      const res = await fetch(`/api/batches/${batchId}/dispose`, {
+      const res = await apiFetch(`/api/batches/${batchId}/dispose`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pool, reason, operatorName }),
@@ -701,7 +702,7 @@ export function useDreamRollsStore() {
         pushToast({ kind: 'warning', title: 'Reconnect to edit menu catalog' });
         return false;
       }
-      const res = await fetch('/api/products', {
+      const res = await apiFetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
@@ -728,7 +729,7 @@ export function useDreamRollsStore() {
   // 8. Simulate Concurrent Terminal-2 Depletion (For testing ACID Offline Sync Conflicts!)
   const simulateConcurrentDepletion = useCallback(
     async (productId: string) => {
-      const res = await fetch('/api/sync/simulate-depletion', {
+      const res = await apiFetch('/api/sync/simulate-depletion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ productId }),
@@ -761,7 +762,7 @@ export function useDreamRollsStore() {
       if (!mutation.conflictDetails || mutation.conflictDetails.length === 0) return;
       for (const c of mutation.conflictDetails) {
         const shortfall = Math.max(1, c.requestedQty - c.availableWalkIn);
-        const res = await fetch('/api/inventory/reallocate-sku', {
+        const res = await apiFetch('/api/inventory/reallocate-sku', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ productId: c.productId, quantity: shortfall }),
@@ -843,7 +844,7 @@ export function useDreamRollsStore() {
         return false;
       }
 
-      const res = await fetch('/api/batches/kitchen-run', {
+      const res = await apiFetch('/api/batches/kitchen-run', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -889,7 +890,7 @@ export function useDreamRollsStore() {
     }
 
     try {
-      const res = await fetch(`/api/backup/export?operator=${encodeURIComponent(operatorName)}`);
+      const res = await apiFetch(`/api/backup/export?operator=${encodeURIComponent(operatorName)}`);
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
         throw new Error(errData.error || 'Failed to generate store backup file.');
@@ -943,7 +944,7 @@ export function useDreamRollsStore() {
       }
 
       try {
-        const res = await fetch('/api/backup/import', {
+        const res = await apiFetch('/api/backup/import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(bundle),
@@ -999,7 +1000,7 @@ export function useDreamRollsStore() {
 
     try {
       const charts = renderAnalyticsChartsToPng(snapshot, nowMs);
-      const res = await fetch('/api/export/excel', {
+      const res = await apiFetch('/api/export/excel', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ charts }),
