@@ -1,6 +1,6 @@
 [package]
 name = "dream-rolls-pos-ledger"
-version = "1.0.0"
+version = "1.1.0"
 description = "Dream Rolls POS & Ledger — Offline-first POS, Batch Allocation, Shelf-Life Monitor, and Double-Entry Centavo Ledger"
 authors = ["Dream Rolls Sta. Mesa"]
 edition = "2021"

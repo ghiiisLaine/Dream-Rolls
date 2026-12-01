@@ -110,13 +110,13 @@ export const LedgerSyncWorkspace: React.FC<LedgerSyncWorkspaceProps> = ({
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wide text-[#4B77BE]">
-            Financial Integrity · Immutable Centavo Accounting &amp; Offline ACID Sync
+            Financial Integrity · Immutable Double-Entry Accounting &amp; Offline Sync
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#9E1B24]">
             automated ledger &amp; sync
           </h1>
           <p className="mt-0.5 text-sm text-[#765F59]">
-            Zero-void append-only journal entries enforced in integer centavos with IndexedDB conflict resolution.
+            Zero-void append-only journal entries with IndexedDB offline conflict resolution.
           </p>
         </div>
 
@@ -154,23 +154,19 @@ export const LedgerSyncWorkspace: React.FC<LedgerSyncWorkspaceProps> = ({
       {/* Trial Balance Integrity Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="rounded-xl border border-[#EBDCCB] bg-white p-4">
-          <p className="text-xs font-medium text-[#765F59]">Total Debits (Centavo Exact)</p>
+          <p className="text-xs font-medium text-[#765F59]">Total Debits</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#2A1815] tabular-nums">
             {formatCentavos(trialBalance.totalDebitsCentavos)}
           </p>
-          <p className="mt-0.5 font-mono text-[11px] text-[#765F59] tabular-nums">
-            {trialBalance.totalDebitsCentavos.toLocaleString()} centavos
-          </p>
+          <p className="mt-0.5 text-[11px] text-[#765F59]">Philippine Pesos (PHP)</p>
         </div>
 
         <div className="rounded-xl border border-[#EBDCCB] bg-white p-4">
-          <p className="text-xs font-medium text-[#765F59]">Total Credits (Centavo Exact)</p>
+          <p className="text-xs font-medium text-[#765F59]">Total Credits</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#2A1815] tabular-nums">
             {formatCentavos(trialBalance.totalCreditsCentavos)}
           </p>
-          <p className="mt-0.5 font-mono text-[11px] text-[#765F59] tabular-nums">
-            {trialBalance.totalCreditsCentavos.toLocaleString()} centavos
-          </p>
+          <p className="mt-0.5 text-[11px] text-[#765F59]">Philippine Pesos (PHP)</p>
         </div>
 
         <div className="rounded-xl border border-[#EBDCCB] bg-white p-4">

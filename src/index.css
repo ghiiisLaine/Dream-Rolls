@@ -21,6 +21,14 @@
   --grid-line: #F2E8D9;
 }
 
+html,
+body {
+  overflow-x: hidden;
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior-x: none;
+}
+
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-cream);

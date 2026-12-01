@@ -10,6 +10,7 @@ import {
   PackageCheck,
   RefreshCw,
   ShoppingBag,
+  UtensilsCrossed,
   Wifi,
   WifiOff,
   X,
@@ -18,12 +19,13 @@ import { BackupWorkspace } from './components/BackupWorkspace.tsx';
 import { BatchWorkspace } from './components/BatchWorkspace.tsx';
 import { KitchenBatchModal } from './components/KitchenBatchModal.tsx';
 import { LedgerSyncWorkspace } from './components/LedgerSyncWorkspace.tsx';
+import { MenuEditorWorkspace } from './components/MenuEditorWorkspace.tsx';
 import { PickupWorkspace } from './components/PickupWorkspace.tsx';
 import { PosWorkspace } from './components/PosWorkspace.tsx';
 import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { ShelfLifeWorkspace } from './components/ShelfLifeWorkspace.tsx';
 import { useDreamRollsStore } from './hooks/useDreamRollsStore.ts';
-import { getShelfLifeStatus, type WorkspaceTab } from './shared/types.ts';
+import { APP_VERSION, getShelfLifeStatus, type WorkspaceTab } from './shared/types.ts';
 
 const WORKSPACE_META: Record<
   WorkspaceTab,
@@ -31,7 +33,8 @@ const WORKSPACE_META: Record<
 > = {
   pos: { label: 'Counter POS', section: 'Module A · Walk-In Terminal', icon: ShoppingBag },
   pickup: { label: 'Express Pickup', section: 'Module A · Pre-Order Queue', icon: PackageCheck },
-  batches: { label: 'Batch Allocation', section: 'Back-Office · Pools & Menu', icon: Layers },
+  menu_editor: { label: 'Menu Editor', section: 'Catalog · Prices & Items', icon: UtensilsCrossed },
+  batches: { label: 'Batch Allocation', section: 'Back-Office · Pools & Stock', icon: Layers },
   shelf_life: { label: 'Stock Shelf Life', section: 'Cold-Chain · FEFO Freshness', icon: Clock },
   ledger: { label: 'Ledger & Sync', section: 'Accounting · Double-Entry', icon: BookOpenCheck },
   backup: { label: 'Backup', section: 'Device Transfer & Excel Graphs', icon: HardDriveDownload },
@@ -161,9 +164,12 @@ export default function App() {
           </select>
         </div>
 
-        <p className="text-[11px] leading-relaxed text-[#765F59]">
-          Strict integer centavo arithmetic · Zero-void double-entry ledger
-        </p>
+        <div className="flex items-center justify-between text-[11px] leading-relaxed text-[#765F59]">
+          <span>Zero-void double-entry ledger</span>
+          <span className="rounded-md border border-[#EBDCCB] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#4B77BE]">
+            {APP_VERSION}
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -231,7 +237,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => store.setSimulatedOffline((prev) => !prev)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 store.isOffline
                   ? 'border-[#B45309] bg-[#B45309] text-white'
                   : 'border-[#EBDCCB] bg-white text-[#2A1815] hover:bg-[#F9F3E9]'
@@ -241,12 +247,15 @@ export default function App() {
               {store.isOffline ? (
                 <>
                   <WifiOff className="h-3.5 w-3.5" />
-                  Offline Mode {store.outbox.length > 0 ? `(${store.outbox.length})` : ''}
+                  <span className="hidden sm:inline">Offline Mode</span>
+                  <span className="sm:hidden">Offline</span>
+                  {store.outbox.length > 0 ? ` (${store.outbox.length})` : ''}
                 </>
               ) : (
                 <>
                   <Wifi className="h-3.5 w-3.5 text-[#15803D]" />
-                  Simulate Offline
+                  <span className="hidden sm:inline">Simulate Offline</span>
+                  <span className="sm:hidden">Online</span>
                 </>
               )}
             </button>
@@ -331,10 +340,18 @@ export default function App() {
               {activeTab === 'pos' && (
                 <PosWorkspace
                   products={store.snapshot.products}
-                  customers={store.snapshot.customers}
                   effectiveStock={store.effectiveStock}
                   isOffline={store.isOffline}
                   onSubmitSale={store.submitPosSale}
+                />
+              )}
+
+              {activeTab === 'menu_editor' && (
+                <MenuEditorWorkspace
+                  products={store.snapshot.products}
+                  onAddProduct={store.addCustomProduct}
+                  onUpdateProduct={store.updateMenuItem}
+                  onDeleteProduct={store.removeMenuItem}
                 />
               )}
 

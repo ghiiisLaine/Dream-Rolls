@@ -1812,6 +1812,79 @@ export function createCustomProduct(input: {
   return out;
 }
 
+// 7b. Update Existing Menu Product (Name, Retail Price, Unit Cost, Shelf Life)
+export function updateProduct(
+  productId: string,
+  input: {
+    name?: string;
+    retailPriceCentavos?: number;
+    unitCostCentavos?: number;
+    defaultShelfLifeHours?: number;
+    accentColor?: string;
+  }
+) {
+  const tx = sqlite.transaction(() => {
+    const existing = sqlite.prepare('SELECT * FROM products WHERE id = ? AND is_active = 1').get(productId) as any;
+    if (!existing) {
+      throw new DomainError('Menu item not found.', 404, 'PRODUCT_NOT_FOUND');
+    }
+
+    const nextName = input.name !== undefined ? input.name.trim() : existing.name;
+    if (!nextName || nextName.length < 2) {
+      throw new DomainError('Item name must be at least 2 characters.', 400, 'INVALID_NAME');
+    }
+    const nextPrice =
+      input.retailPriceCentavos !== undefined
+        ? Math.trunc(input.retailPriceCentavos)
+        : existing.retail_price_centavos;
+    if (!Number.isInteger(nextPrice) || nextPrice <= 0) {
+      throw new DomainError('Retail price must be greater than zero.', 400, 'INVALID_PRICE');
+    }
+    const nextCost =
+      input.unitCostCentavos !== undefined
+        ? Math.trunc(input.unitCostCentavos)
+        : existing.unit_cost_centavos;
+    if (!Number.isInteger(nextCost) || nextCost < 0) {
+      throw new DomainError('Unit cost cannot be negative.', 400, 'INVALID_COST');
+    }
+    const nextShelf =
+      input.defaultShelfLifeHours !== undefined
+        ? Math.max(1, Math.min(72, Math.trunc(input.defaultShelfLifeHours)))
+        : existing.default_shelf_life_hours;
+    const nextAccent = input.accentColor?.trim() || existing.accent_color;
+
+    sqlite
+      .prepare(
+        `UPDATE products
+         SET name = ?, retail_price_centavos = ?, unit_cost_centavos = ?, default_shelf_life_hours = ?, accent_color = ?
+         WHERE id = ?`
+      )
+      .run(nextName, nextPrice, nextCost, nextShelf, nextAccent, productId);
+
+    return { ok: true, id: productId };
+  });
+
+  const out = tx();
+  invalidateCache();
+  return out;
+}
+
+// 7c. Remove Menu Product (Soft-delete is_active = 0 to preserve historical ledger & batch FK integrity)
+export function deleteProduct(productId: string) {
+  const tx = sqlite.transaction(() => {
+    const existing = sqlite.prepare('SELECT id FROM products WHERE id = ? AND is_active = 1').get(productId);
+    if (!existing) {
+      throw new DomainError('Menu item not found.', 404, 'PRODUCT_NOT_FOUND');
+    }
+    sqlite.prepare('UPDATE products SET is_active = 0 WHERE id = ?').run(productId);
+    return { ok: true, id: productId };
+  });
+
+  const out = tx();
+  invalidateCache();
+  return out;
+}
+
 // 8. Simulate Concurrent Terminal-2 Depletion (For demonstrating real ACID Offline Sync Conflict Resolution!)
 export function simulateTerminal2Sale(productId: string) {
   const prod = sqlite.prepare('SELECT * FROM products WHERE id = ?').get(productId) as any;

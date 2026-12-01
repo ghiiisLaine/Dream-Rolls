@@ -719,7 +719,76 @@ export function useDreamRollsStore() {
       pushToast({
         kind: 'success',
         title: `Added ${input.name} (${data.sku})`,
-        detail: 'Available immediately across POS, Batch Allocation, and Shelf Life views.',
+        detail: 'Available immediately across POS, Menu Editor, Batch Allocation, and Shelf Life views.',
+      });
+      return true;
+    },
+    [isOffline, pushToast]
+  );
+
+  // 7b. Update Existing Menu Item (Price, Name, Cost, Shelf Life)
+  const updateMenuItem = useCallback(
+    async (
+      productId: string,
+      input: {
+        name?: string;
+        retailPriceCentavos?: number;
+        unitCostCentavos?: number;
+        defaultShelfLifeHours?: number;
+        accentColor?: string;
+      }
+    ) => {
+      if (isOffline) {
+        pushToast({ kind: 'warning', title: 'Reconnect to edit menu items' });
+        return false;
+      }
+      const res = await apiFetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ kind: 'error', title: 'Could not update item', detail: data.error });
+        return false;
+      }
+      if (data.snapshot) {
+        setSnapshot(data.snapshot);
+        await saveSnapshotToIdb(data.snapshot);
+      }
+      pushToast({
+        kind: 'success',
+        title: `Updated ${input.name || 'menu item'}`,
+        detail: 'New price and details are live on Counter POS.',
+      });
+      return true;
+    },
+    [isOffline, pushToast]
+  );
+
+  // 7c. Remove Menu Item from Active Menu
+  const removeMenuItem = useCallback(
+    async (productId: string) => {
+      if (isOffline) {
+        pushToast({ kind: 'warning', title: 'Reconnect to remove menu items' });
+        return false;
+      }
+      const res = await apiFetch(`/api/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ kind: 'error', title: 'Could not remove item', detail: data.error });
+        return false;
+      }
+      if (data.snapshot) {
+        setSnapshot(data.snapshot);
+        await saveSnapshotToIdb(data.snapshot);
+      }
+      pushToast({
+        kind: 'info',
+        title: 'Menu item removed',
+        detail: 'Hidden from Counter POS while keeping past ledger history intact.',
       });
       return true;
     },
@@ -918,7 +987,7 @@ export function useDreamRollsStore() {
       pushToast({
         kind: 'success',
         title: 'Store backup downloaded (.json)',
-        detail: `Saved ${bundle.tables.production_batches.length} batches, ${bundle.tables.customers.length} loyalty members, and ${bundle.tables.journal_entries.length} ledger journals.`,
+        detail: `Saved ${bundle.tables.production_batches.length} batches, ${bundle.tables.products.length} menu items, and ${bundle.tables.journal_entries.length} ledger journals.`,
       });
       return true;
     } catch (err) {
@@ -1023,8 +1092,8 @@ export function useDreamRollsStore() {
 
       pushToast({
         kind: 'success',
-        title: 'Excel workbook with graphs downloaded',
-        detail: 'Open in Microsoft Excel or Google Sheets to view embedded charts and live formula tabs.',
+        title: `Saved dreamrolls-analytics-${dateStr}.xlsx`,
+        detail: 'Check your Downloads folder (or use Copy for Google Sheets in the Live Spreadsheet Viewer to paste directly).',
       });
       return true;
     } catch (err) {
@@ -1063,6 +1132,8 @@ export function useDreamRollsStore() {
     reallocateBatch,
     disposeSpoilage,
     addCustomProduct,
+    updateMenuItem,
+    removeMenuItem,
     simulateConcurrentDepletion,
     resolveConflictByReallocatingOnline,
     discardOutboxMutation,

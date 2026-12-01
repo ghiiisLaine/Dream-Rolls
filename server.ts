@@ -7,6 +7,7 @@ import {
   createKitchenBatchRun,
   createPreOrder,
   createProductionBatch,
+  deleteProduct,
   disposeBatchSpoilage,
   DomainError,
   executePosSale,
@@ -17,6 +18,7 @@ import {
   reallocateSkuOnlineToWalkIn,
   simulateTerminal2Sale,
   sqlite,
+  updateProduct,
 } from './server/db.ts';
 import { generateDreamRollsExcelBuffer } from './server/excelExport.ts';
 import type { FullBackupBundle } from './src/shared/types.ts';
@@ -351,6 +353,41 @@ export function createApiApp() {
       const parsed = customProductSchema.parse(req.body);
       const result = createCustomProduct(parsed);
       res.status(201).json({
+        ...result,
+        snapshot: getStoreSnapshot(),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  // Back-Office Menu Editor: Edit existing menu item price / name / cost / shelf life
+  app.put('/api/products/:id', (req, res) => {
+    try {
+      const parsed = z
+        .object({
+          name: z.string().min(2).max(80).optional(),
+          retailPriceCentavos: z.number().int().positive().max(5000000).optional(),
+          unitCostCentavos: z.number().int().min(0).max(5000000).optional(),
+          defaultShelfLifeHours: z.number().int().min(1).max(72).optional(),
+          accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+        })
+        .parse(req.body);
+      const result = updateProduct(req.params.id, parsed);
+      res.json({
+        ...result,
+        snapshot: getStoreSnapshot(),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  // Back-Office Menu Editor: Remove (deactivate) a menu item
+  app.delete('/api/products/:id', (req, res) => {
+    try {
+      const result = deleteProduct(req.params.id);
+      res.json({
         ...result,
         snapshot: getStoreSnapshot(),
       });

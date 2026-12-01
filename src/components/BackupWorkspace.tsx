@@ -2,14 +2,18 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   FileJson,
   FileSpreadsheet,
   HardDriveDownload,
+  Printer,
   RefreshCw,
   ShieldCheck,
   Smartphone,
+  Table2,
   Upload,
 } from 'lucide-react';
 import {
@@ -63,6 +67,8 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
   const [parsedBundle, setParsedBundle] = useState<FullBackupBundle | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
   const [dragActive, setDragActive] = useState(false);
+  const [activeSheet, setActiveSheet] = useState<'inventory' | 'trial_balance' | 'ledger' | 'preorders'>('inventory');
+  const [copiedSheet, setCopiedSheet] = useState(false);
 
   // 1. Live Chart Data — Walk-In vs. Online Stock by Crepe Roll Flavor
   const inventoryChartData = useMemo(() => {
@@ -277,7 +283,7 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
                   1. Download Data for Another Device
                 </h2>
                 <p className="mt-0.5 text-xs leading-relaxed text-[#765F59]">
-                  Switching from the store POS tablet to a cashier&apos;s personal phone? Download a verified JSON snapshot containing every SKU, chilled batch, loyalty stamp card, pre-order, and double-entry ledger journal.
+                  Switching from the store POS tablet to a cashier&apos;s personal phone? Download a verified JSON snapshot containing every menu item, chilled batch, pre-order, and double-entry ledger journal.
                 </p>
               </div>
             </div>
@@ -285,7 +291,7 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
             {/* Live Record Inventory Summary */}
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
               <div className="rounded-xl border border-[#F3E9DB] bg-[#FFFDF7] p-3">
-                <p className="text-[11px] text-[#765F59]">Menu SKUs</p>
+                <p className="text-[11px] text-[#765F59]">Menu Items</p>
                 <p className="mt-0.5 font-mono text-lg font-bold text-[#2A1815] tabular-nums">
                   {snapshot.products.length}
                 </p>
@@ -294,12 +300,6 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
                 <p className="text-[11px] text-[#765F59]">Chilled Batches</p>
                 <p className="mt-0.5 font-mono text-lg font-bold text-[#2A1815] tabular-nums">
                   {snapshot.batches.length}
-                </p>
-              </div>
-              <div className="rounded-xl border border-[#F3E9DB] bg-[#FFFDF7] p-3">
-                <p className="text-[11px] text-[#765F59]">Loyalty Cards</p>
-                <p className="mt-0.5 font-mono text-lg font-bold text-[#4B77BE] tabular-nums">
-                  {snapshot.customers.length}
                 </p>
               </div>
               <div className="rounded-xl border border-[#F3E9DB] bg-[#FFFDF7] p-3">
@@ -352,7 +352,7 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
                   2. Import Data to This Device
                 </h2>
                 <p className="mt-0.5 text-xs leading-relaxed text-[#765F59]">
-                  On the cashier&apos;s phone or replacement terminal, select the downloaded <span className="font-mono text-[#2A1815]">.json</span> backup file. Every journal entry is audited for zero-sum integer centavo balance before committing.
+                  On the cashier&apos;s phone or replacement terminal, select the downloaded <span className="font-mono text-[#2A1815]">.json</span> backup file. Every journal entry is audited for balanced double-entry totals before committing.
                 </p>
               </div>
             </div>
@@ -472,24 +472,296 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#EBDCCB] bg-white px-3 py-2 text-xs font-semibold text-[#2A1815] hover:bg-[#F9F3E9] whitespace-nowrap cursor-pointer"
+            >
+              <Printer className="h-3.5 w-3.5 text-[#4B77BE]" />
+              Print / PDF
+            </button>
             <button
               type="button"
               onClick={handleDownloadCsvFallback}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#EBDCCB] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#765F59] hover:bg-[#F9F3E9] hover:text-[#2A1815] whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#EBDCCB] bg-white px-3 py-2 text-xs font-semibold text-[#765F59] hover:bg-[#F9F3E9] hover:text-[#2A1815] whitespace-nowrap cursor-pointer"
             >
               <Download className="h-3.5 w-3.5" />
-              Quick CSV
+              CSV
             </button>
             <button
               type="button"
               disabled={downloadingExcel || isOffline}
               onClick={handleDownloadExcel}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#116831] disabled:opacity-45 whitespace-nowrap transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#116831] disabled:opacity-45 whitespace-nowrap transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="h-4 w-4" />
-              {downloadingExcel ? 'Building Excel with Graphs...' : 'Download Excel with Graphs (.xlsx)'}
+              {downloadingExcel ? 'Building Excel...' : 'Download .xlsx'}
             </button>
+          </div>
+        </div>
+
+        {/* Live In-App Spreadsheet Viewer + 1-Click Copy for Google Sheets */}
+        <div className="rounded-xl border border-[#EBDCCB] bg-[#FFFDF7] overflow-hidden">
+          <div className="flex flex-col gap-3 border-b border-[#EBDCCB] bg-[#F9F3E9] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2">
+              <Table2 className="h-4 w-4 text-[#9E1B24]" />
+              <h3 className="font-display text-sm sm:text-base font-bold text-[#2A1815]">
+                Live Spreadsheet Viewer
+              </h3>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex flex-wrap items-center rounded-lg border border-[#EBDCCB] bg-white p-0.5">
+                {(
+                  [
+                    ['inventory', 'Inventory & Menu'],
+                    ['trial_balance', 'Trial Balance'],
+                    ['ledger', 'Journal Ledger'],
+                    ['preorders', 'Pre-Orders'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      setActiveSheet(key);
+                      setCopiedSheet(false);
+                    }}
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                      activeSheet === key
+                        ? 'bg-[#9E1B24] text-white'
+                        : 'text-[#765F59] hover:text-[#2A1815]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  const peso = (c: number) => String(Math.round(c / 100));
+                  let tsvRows: string[][] = [];
+                  if (activeSheet === 'inventory') {
+                    tsvRows = [
+                      ['SKU', 'Item Name', 'Category', 'Retail (PHP)', 'Unit Cost (PHP)', 'Walk-In Left', 'Online Left', 'Total Left'],
+                      ...snapshot.products.map((p) => {
+                        const w = effectiveStock.walkIn[p.id] ?? 0;
+                        const o = effectiveStock.online[p.id] ?? 0;
+                        return [p.sku, p.name, p.category, peso(p.retailPriceCentavos), peso(p.unitCostCentavos), String(w), String(o), String(w + o)];
+                      }),
+                    ];
+                  } else if (activeSheet === 'trial_balance') {
+                    tsvRows = [
+                      ['Code', 'Account Name', 'Type', 'Debits (PHP)', 'Credits (PHP)', 'Net Balance (PHP)'],
+                      ...snapshot.accounts.map((a) => [
+                        a.code,
+                        a.name,
+                        a.type,
+                        peso(a.debitTotalCentavos),
+                        peso(a.creditTotalCentavos),
+                        peso(a.balanceCentavos),
+                      ]),
+                    ];
+                  } else if (activeSheet === 'ledger') {
+                    tsvRows = [
+                      ['Entry #', 'Timestamp', 'Reference', 'Account', 'Debit (PHP)', 'Credit (PHP)', 'Memo'],
+                      ...snapshot.journals.flatMap((je) =>
+                        je.lines.map((l) => [
+                          je.entryNumber,
+                          je.createdAt.slice(0, 16).replace('T', ' '),
+                          je.referenceCode,
+                          `${l.accountCode} ${l.accountName}`,
+                          peso(l.debitCentavos),
+                          peso(l.creditCentavos),
+                          l.memo,
+                        ])
+                      ),
+                    ];
+                  } else {
+                    tsvRows = [
+                      ['QR Code', 'Customer', 'Mobile', 'Channel', 'Provider', 'Payment Ref', 'Total (PHP)', 'Status', 'Pickup Window'],
+                      ...snapshot.preorders.map((po) => [
+                        po.qrCode,
+                        po.customerName,
+                        po.customerMobile,
+                        po.channel,
+                        po.paymentProvider.toUpperCase(),
+                        po.paymentReference,
+                        peso(po.totalCentavos),
+                        po.status,
+                        po.pickupWindow,
+                      ]),
+                    ];
+                  }
+                  const tsv = tsvRows.map((r) => r.join('\t')).join('\n');
+                  try {
+                    await navigator.clipboard.writeText(tsv);
+                    setCopiedSheet(true);
+                    window.setTimeout(() => setCopiedSheet(false), 3000);
+                  } catch {
+                    const ta = document.createElement('textarea');
+                    ta.value = tsv;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    setCopiedSheet(true);
+                    window.setTimeout(() => setCopiedSheet(false), 3000);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  copiedSheet
+                    ? 'bg-[#15803D] text-white'
+                    : 'bg-[#4B77BE] text-white hover:bg-[#3A62A3]'
+                }`}
+              >
+                {copiedSheet ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedSheet ? 'Copied! Paste into Google Sheets' : 'Copy for Google Sheets'}
+              </button>
+            </div>
+          </div>
+
+          <div className="max-h-72 overflow-auto bg-white">
+            {activeSheet === 'inventory' && (
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-[#FFFDF7] border-b border-[#EBDCCB] text-[#765F59]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">SKU</th>
+                    <th className="px-3 py-2 font-semibold">Item Name</th>
+                    <th className="px-3 py-2 text-right font-semibold">Price</th>
+                    <th className="px-3 py-2 text-right font-semibold">Cost</th>
+                    <th className="px-3 py-2 text-right font-semibold">Walk-In</th>
+                    <th className="px-3 py-2 text-right font-semibold">Online</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F3E9DB] font-mono tabular-nums">
+                  {snapshot.products.map((p) => (
+                    <tr key={p.id} className="hover:bg-[#FFFDF7]">
+                      <td className="px-3 py-2 text-[#765F59]">{p.sku}</td>
+                      <td className="px-3 py-2 font-sans font-semibold text-[#2A1815]">{p.name}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#9E1B24]">
+                        {formatCentavos(p.retailPriceCentavos)}
+                      </td>
+                      <td className="px-3 py-2 text-right text-[#765F59]">
+                        {formatCentavos(p.unitCostCentavos)}
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#15803D]">
+                        {effectiveStock.walkIn[p.id] ?? 0}
+                      </td>
+                      <td className="px-3 py-2 text-right text-[#4B77BE]">
+                        {effectiveStock.online[p.id] ?? 0}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            {activeSheet === 'trial_balance' && (
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-[#FFFDF7] border-b border-[#EBDCCB] text-[#765F59]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Code</th>
+                    <th className="px-3 py-2 font-semibold">Account</th>
+                    <th className="px-3 py-2 font-semibold">Type</th>
+                    <th className="px-3 py-2 text-right font-semibold">Debits</th>
+                    <th className="px-3 py-2 text-right font-semibold">Credits</th>
+                    <th className="px-3 py-2 text-right font-semibold">Balance</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F3E9DB] font-mono tabular-nums">
+                  {snapshot.accounts.map((a) => (
+                    <tr key={a.code} className="hover:bg-[#FFFDF7]">
+                      <td className="px-3 py-2 font-semibold text-[#4B77BE]">{a.code}</td>
+                      <td className="px-3 py-2 font-sans font-semibold text-[#2A1815]">{a.name}</td>
+                      <td className="px-3 py-2 font-sans capitalize text-[#765F59]">{a.type}</td>
+                      <td className="px-3 py-2 text-right">{formatCentavos(a.debitTotalCentavos)}</td>
+                      <td className="px-3 py-2 text-right">{formatCentavos(a.creditTotalCentavos)}</td>
+                      <td className="px-3 py-2 text-right font-bold text-[#2A1815]">
+                        {formatCentavos(a.balanceCentavos)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+
+            {activeSheet === 'ledger' && (
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-[#FFFDF7] border-b border-[#EBDCCB] text-[#765F59]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Entry #</th>
+                    <th className="px-3 py-2 font-semibold">Ref</th>
+                    <th className="px-3 py-2 font-semibold">Account</th>
+                    <th className="px-3 py-2 text-right font-semibold">Debit</th>
+                    <th className="px-3 py-2 text-right font-semibold">Credit</th>
+                    <th className="px-3 py-2 font-semibold">Memo</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F3E9DB] font-mono tabular-nums">
+                  {snapshot.journals.slice(0, 30).flatMap((je) =>
+                    je.lines.map((l) => (
+                      <tr key={l.id} className="hover:bg-[#FFFDF7]">
+                        <td className="px-3 py-2 text-[#4B77BE] whitespace-nowrap">{je.entryNumber}</td>
+                        <td className="px-3 py-2 text-[#765F59] whitespace-nowrap">{je.referenceCode}</td>
+                        <td className="px-3 py-2 font-sans text-[#2A1815]">
+                          {l.accountCode} · {l.accountName}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {l.debitCentavos > 0 ? formatCentavos(l.debitCentavos) : '—'}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {l.creditCentavos > 0 ? formatCentavos(l.creditCentavos) : '—'}
+                        </td>
+                        <td className="px-3 py-2 font-sans text-[#765F59]">{l.memo}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {activeSheet === 'preorders' && (
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-[#FFFDF7] border-b border-[#EBDCCB] text-[#765F59]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">QR</th>
+                    <th className="px-3 py-2 font-semibold">Customer</th>
+                    <th className="px-3 py-2 font-semibold">Ref</th>
+                    <th className="px-3 py-2 text-right font-semibold">Total</th>
+                    <th className="px-3 py-2 font-semibold">Status</th>
+                    <th className="px-3 py-2 font-semibold">Window</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F3E9DB] font-mono tabular-nums">
+                  {snapshot.preorders.map((po) => (
+                    <tr key={po.id} className="hover:bg-[#FFFDF7]">
+                      <td className="px-3 py-2 font-semibold text-[#4B77BE] whitespace-nowrap">{po.qrCode}</td>
+                      <td className="px-3 py-2 font-sans font-semibold text-[#2A1815]">{po.customerName}</td>
+                      <td className="px-3 py-2 text-[#765F59]">{po.paymentReference}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-[#9E1B24]">
+                        {formatCentavos(po.totalCentavos)}
+                      </td>
+                      <td className="px-3 py-2 font-sans">
+                        <span
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                            po.status === 'completed'
+                              ? 'bg-[#15803D]/10 text-[#15803D]'
+                              : 'bg-[#B45309]/10 text-[#B45309]'
+                          }`}
+                        >
+                          {po.status === 'completed' ? 'Picked Up' : 'Pending Pickup'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 font-sans text-[#765F59]">{po.pickupWindow}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
 
@@ -565,7 +837,7 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
                   />
                   <Tooltip
                     formatter={(value) => [
-                      `₱${Number(value ?? 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })}`,
+                      `₱${Math.round(Number(value ?? 0)).toLocaleString('en-PH')}`,
                       'Balance',
                     ]}
                     labelFormatter={(code) =>

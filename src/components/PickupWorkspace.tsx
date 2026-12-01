@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   PackageCheck,
@@ -61,6 +61,7 @@ export const PickupWorkspace: React.FC<PickupWorkspaceProps> = ({
     { productId: products[0]?.id ?? 'prod-mangoes-cream', quantity: 1 },
   ]);
   const [creating, setCreating] = useState(false);
+  const confirmPaneRef = useRef<HTMLDivElement | null>(null);
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
 
@@ -191,27 +192,42 @@ export const PickupWorkspace: React.FC<PickupWorkspaceProps> = ({
           />
         </div>
 
-        <div className="inline-flex items-center rounded-lg border border-[#EBDCCB] bg-[#F9F3E9] p-1">
-          {(
-            [
-              ['pending', `Ready (${pendingOrders.length})`],
-              ['completed', 'Picked Up'],
-              ['all', 'All Orders'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setStatusFilter(key)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                statusFilter === key
-                  ? 'bg-white text-[#9E1B24] shadow-xs'
-                  : 'text-[#765F59] hover:text-[#2A1815]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-2">
+          <div className="inline-flex items-center rounded-lg border border-[#EBDCCB] bg-[#F9F3E9] p-1">
+            {(
+              [
+                ['pending', `Ready (${pendingOrders.length})`],
+                ['completed', 'Picked Up'],
+                ['all', 'All Orders'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStatusFilter(key)}
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  statusFilter === key
+                    ? 'bg-white text-[#9E1B24] shadow-xs'
+                    : 'text-[#765F59] hover:text-[#2A1815]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Phone-only pickup symbol button jumping straight to the Confirm Handoff pane below */}
+          <button
+            type="button"
+            onClick={() =>
+              confirmPaneRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+            className="sm:hidden inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#9E1B24] text-white shadow-xs hover:bg-[#82141C] active:scale-[0.97] transition-all cursor-pointer"
+            aria-label="Go to confirm pickup pane"
+            title="Go to confirm pickup"
+          >
+            <PackageCheck className="h-4.5 w-4.5" />
+          </button>
         </div>
       </div>
 
@@ -280,7 +296,10 @@ export const PickupWorkspace: React.FC<PickupWorkspaceProps> = ({
         </div>
 
         {/* Right: Verification & Unearned Revenue Clearing Panel */}
-        <div className="lg:col-span-5 rounded-xl border border-[#EBDCCB] bg-white p-5">
+        <div
+          ref={confirmPaneRef}
+          className="lg:col-span-5 rounded-xl border border-[#EBDCCB] bg-white p-5"
+        >
           {!selectedOrder ? (
             <div className="py-10 text-center text-sm text-[#765F59]">
               Select a pre-order from the queue to verify QR and release chilled rolls.

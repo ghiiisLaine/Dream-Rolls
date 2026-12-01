@@ -6,7 +6,9 @@ export type PreOrderChannel = 'instagram_dm' | 'facebook_dm' | 'web_form';
 
 export type PreOrderStatus = 'prepaid_pending_pickup' | 'completed';
 
-export type WorkspaceTab = 'pos' | 'pickup' | 'batches' | 'shelf_life' | 'ledger' | 'backup';
+export const APP_VERSION = 'v1.1.0';
+
+export type WorkspaceTab = 'pos' | 'pickup' | 'menu_editor' | 'batches' | 'shelf_life' | 'ledger' | 'backup';
 
 export type ShelfLifeTier = 'peak_chilled' | 'fresh' | 'expiring_soon' | 'expired';
 
@@ -240,24 +242,19 @@ export interface FullBackupBundle {
 }
 
 /**
- * Strict integer centavo formatter (e.g., 29000 -> "₱290.00")
- * Never performs floating-point arithmetic on money.
+ * Formats stored integer currency units as normal Philippine Pesos (e.g., 29000 -> "₱290").
  */
 export function formatCentavos(centavos: number): string {
   const safe = Math.trunc(Number.isFinite(centavos) ? centavos : 0);
   const sign = safe < 0 ? '-' : '';
-  const abs = Math.abs(safe);
-  const pesos = Math.floor(abs / 100);
-  const cents = abs % 100;
-  return `${sign}₱${pesos.toLocaleString('en-PH')}.${String(cents).padStart(2, '0')}`;
+  const pesos = Math.round(Math.abs(safe) / 100);
+  return `${sign}₱${pesos.toLocaleString('en-PH')}`;
 }
 
 export function formatShortPeso(centavos: number): string {
   const safe = Math.trunc(Number.isFinite(centavos) ? centavos : 0);
-  const pesos = Math.floor(Math.abs(safe) / 100);
-  const cents = Math.abs(safe) % 100;
-  if (cents === 0) return `P${pesos.toLocaleString('en-PH')}`;
-  return `P${pesos.toLocaleString('en-PH')}.${String(cents).padStart(2, '0')}`;
+  const pesos = Math.round(Math.abs(safe) / 100);
+  return `P${pesos.toLocaleString('en-PH')}`;
 }
 
 export function isValidPhMobile(mobile: string): boolean {

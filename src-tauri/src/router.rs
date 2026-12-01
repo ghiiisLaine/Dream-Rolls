@@ -191,6 +191,31 @@ pub fn dispatch(state: &DbState, method: &str, full_path: &str, body: Option<Val
             })
         }
 
+        ("PUT", p) if p.starts_with("/api/products/") => {
+            let id = url_decode(p.trim_start_matches("/api/products/"));
+            parse_body::<UpdateProductInput>(body).and_then(|input| {
+                let mut conn = state.conn.lock().unwrap();
+                let mut res = db::update_product(&mut conn, &id, input)?;
+                let snap = db::get_store_snapshot(&conn)?;
+                if let Some(obj) = res.as_object_mut() {
+                    obj.insert("snapshot".to_string(), json!(snap));
+                }
+                Ok(ApiResponse::json(200, res))
+            })
+        }
+
+        ("DELETE", p) if p.starts_with("/api/products/") => {
+            let id = url_decode(p.trim_start_matches("/api/products/"));
+            let mut conn = state.conn.lock().unwrap();
+            db::delete_product(&mut conn, &id).and_then(|mut res| {
+                let snap = db::get_store_snapshot(&conn)?;
+                if let Some(obj) = res.as_object_mut() {
+                    obj.insert("snapshot".to_string(), json!(snap));
+                }
+                Ok(ApiResponse::json(200, res))
+            })
+        }
+
         ("POST", "/api/sync/simulate-depletion") => {
             parse_body::<SimulateDepletionInput>(body).and_then(|input| {
                 let mut conn = state.conn.lock().unwrap();

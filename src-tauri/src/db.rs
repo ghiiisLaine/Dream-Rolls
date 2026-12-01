@@ -2173,6 +2173,104 @@ pub fn create_custom_product(
     Ok(json!({ "id": id, "sku": clean_sku }))
 }
 
+pub fn update_product(
+    conn: &mut Connection,
+    product_id: &str,
+    input: UpdateProductInput,
+) -> Result<Value, DomainError> {
+    let tx = conn.transaction()?;
+    let existing = tx
+        .query_row(
+            "SELECT name, retail_price_centavos, unit_cost_centavos, default_shelf_life_hours, accent_color
+             FROM products WHERE id = ?1 AND is_active = 1",
+            params![product_id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, String>(4)?,
+                ))
+            },
+        )
+        .optional()?
+        .ok_or_else(|| DomainError::new("Menu item not found.", 404, "PRODUCT_NOT_FOUND"))?;
+
+    let next_name = match input.name {
+        Some(n) => {
+            let t = n.trim().to_string();
+            if t.len() < 2 {
+                return Err(DomainError::new(
+                    "Item name must be at least 2 characters.",
+                    400,
+                    "INVALID_NAME",
+                ));
+            }
+            t
+        }
+        None => existing.0,
+    };
+    let next_price = input.retail_price_centavos.unwrap_or(existing.1);
+    if next_price <= 0 {
+        return Err(DomainError::new(
+            "Retail price must be greater than zero.",
+            400,
+            "INVALID_PRICE",
+        ));
+    }
+    let next_cost = input.unit_cost_centavos.unwrap_or(existing.2);
+    if next_cost < 0 {
+        return Err(DomainError::new(
+            "Unit cost cannot be negative.",
+            400,
+            "INVALID_COST",
+        ));
+    }
+    let next_shelf = input
+        .default_shelf_life_hours
+        .unwrap_or(existing.3)
+        .clamp(1, 72);
+    let next_accent = input
+        .accent_color
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_string())
+        .unwrap_or(existing.4);
+
+    tx.execute(
+        "UPDATE products
+         SET name = ?1, retail_price_centavos = ?2, unit_cost_centavos = ?3, default_shelf_life_hours = ?4, accent_color = ?5
+         WHERE id = ?6",
+        params![next_name, next_price, next_cost, next_shelf, next_accent, product_id],
+    )?;
+
+    tx.commit()?;
+    Ok(json!({ "ok": true, "id": product_id }))
+}
+
+pub fn delete_product(conn: &mut Connection, product_id: &str) -> Result<Value, DomainError> {
+    let tx = conn.transaction()?;
+    let exists: Option<String> = tx
+        .query_row(
+            "SELECT id FROM products WHERE id = ?1 AND is_active = 1",
+            params![product_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if exists.is_none() {
+        return Err(DomainError::new(
+            "Menu item not found.",
+            404,
+            "PRODUCT_NOT_FOUND",
+        ));
+    }
+    tx.execute("UPDATE products SET is_active = 0 WHERE id = ?1", params![product_id])?;
+    tx.commit()?;
+    Ok(json!({ "ok": true, "id": product_id }))
+}
+
 pub fn simulate_terminal2_sale(
     conn: &mut Connection,
     product_id: &str,

@@ -2,8 +2,6 @@ import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   CreditCard,
-  Gift,
-  Heart,
   Lock,
   Minus,
   Plus,
@@ -17,8 +15,6 @@ import {
 import type { SaleReceiptModalData } from '../hooks/useDreamRollsStore.ts';
 import {
   formatCentavos,
-  isValidPhMobile,
-  type Customer,
   type EffectiveStockMap,
   type PaymentMethod,
   type PosSalePayload,
@@ -28,7 +24,6 @@ import { CrepeVisual } from './CrepeVisual.tsx';
 
 interface PosWorkspaceProps {
   products: Product[];
-  customers: Customer[];
   effectiveStock: EffectiveStockMap;
   isOffline: boolean;
   onSubmitSale: (
@@ -43,7 +38,6 @@ interface CartItem {
 
 export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
   products,
-  customers,
   effectiveStock,
   isOffline,
   onSubmitSale,
@@ -51,9 +45,6 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'single_roll' | 'combo_box'>('all');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [mobileInput, setMobileInput] = useState('');
-  const [guestNameInput, setGuestNameInput] = useState('');
-  const [redeemFreeRollId, setRedeemFreeRollId] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [paymentReference, setPaymentReference] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -61,12 +52,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
   const checkoutRef = useRef<HTMLElement | null>(null);
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
-  const singleRolls = useMemo(
-    () => products.filter((p) => p.category === 'single_roll'),
-    [products]
-  );
 
-  // Calculate single-roll quantities currently reserved inside the active cart (including free loyalty roll)
+  // Calculate single-roll quantities currently reserved inside the active cart
   const reservedInCart = useMemo(() => {
     const map: Record<string, number> = {};
     for (const item of cart) {
@@ -81,11 +68,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
         }
       }
     }
-    if (redeemFreeRollId) {
-      map[redeemFreeRollId] = (map[redeemFreeRollId] ?? 0) + 1;
-    }
     return map;
-  }, [cart, redeemFreeRollId, productMap]);
+  }, [cart, productMap]);
 
   // Remaining addable stock per product taking active cart into account
   const remainingAddable = useMemo(() => {
@@ -121,15 +105,6 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
       return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
     });
   }, [products, categoryFilter, search]);
-
-  const cleanMobile = mobileInput.replace(/\D/g, '').slice(0, 11);
-  const validMobile = isValidPhMobile(cleanMobile);
-  const matchedCustomer = useMemo(
-    () => (validMobile ? customers.find((c) => c.mobile === cleanMobile) ?? null : null),
-    [customers, validMobile, cleanMobile]
-  );
-
-  const canRedeemFreeRoll = Boolean(matchedCustomer && matchedCustomer.stampCount >= 8);
 
   const addToCart = (product: Product) => {
     const baseWalkIn = effectiveStock.walkIn[product.id] ?? 0;
@@ -167,41 +142,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
     [cart, productMap]
   );
 
-  const rollsEarningStamps = useMemo(() => {
-    return cart.reduce((sum, item) => {
-      const p = productMap.get(item.productId);
-      if (!p) return sum;
-      if (p.category === 'single_roll') return sum + item.quantity;
-      const perCombo = (p.components ?? []).reduce((s, c) => s + c.requiredQty, 0);
-      return sum + perCombo * item.quantity;
-    }, 0);
-  }, [cart, productMap]);
-
-  const freeRollProduct = redeemFreeRollId ? productMap.get(redeemFreeRollId) ?? null : null;
-
-  const availableRewardRolls = useMemo(
-    () =>
-      singleRolls.filter((r) => {
-        const left = (effectiveStock.walkIn[r.id] ?? 0) - (reservedInCart[r.id] ?? 0);
-        return r.id === redeemFreeRollId || left > 0;
-      }),
-    [singleRolls, effectiveStock.walkIn, reservedInCart, redeemFreeRollId]
-  );
-
-  const handleToggleRedeem = () => {
-    if (!canRedeemFreeRoll) return;
-    if (redeemFreeRollId) {
-      setRedeemFreeRollId(null);
-      return;
-    }
-    const firstAvail = availableRewardRolls[0];
-    if (firstAvail) {
-      setRedeemFreeRollId(firstAvail.id);
-    }
-  };
-
   const submitOrder = async () => {
-    if (cart.length === 0 && !redeemFreeRollId) return;
+    if (cart.length === 0) return;
     if ((paymentMethod === 'gcash' || paymentMethod === 'maya') && subtotalCentavos > 0 && paymentReference.trim().length < 4) {
       checkoutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
@@ -213,14 +155,10 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
         items: cart,
         paymentMethod,
         paymentReference: paymentMethod === 'cash' ? undefined : paymentReference.trim(),
-        customerMobile: validMobile ? cleanMobile : undefined,
-        customerName: guestNameInput.trim() || undefined,
-        redeemFreeRollProductId: canRedeemFreeRoll ? redeemFreeRollId : null,
       });
       if (res) {
         setReceipt(res);
         setCart([]);
-        setRedeemFreeRollId(null);
         setPaymentReference('');
       }
     } finally {
@@ -234,16 +172,16 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
   };
 
   const totalCartItemsCount = useMemo(
-    () => cart.reduce((sum, i) => sum + i.quantity, 0) + (redeemFreeRollId ? 1 : 0),
-    [cart, redeemFreeRollId]
+    () => cart.reduce((sum, i) => sum + i.quantity, 0),
+    [cart]
   );
 
   const lockedCount = products.filter((p) => (effectiveStock.walkIn[p.id] ?? 0) <= 0).length;
 
   return (
-    <div className="grid grid-cols-1 gap-6 pb-24 xl:pb-0 xl:grid-cols-12 items-start">
+    <div className="grid grid-cols-1 gap-5 pb-24 lg:pb-0 lg:grid-cols-12 items-start">
       {/* Left 8 columns: Classic Crepe Rolls & Combo Menu Grid */}
-      <div className="xl:col-span-8 space-y-5">
+      <div className="lg:col-span-8 space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="text-xs font-semibold tracking-wide text-[#4B77BE]">
@@ -269,33 +207,47 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
               />
             </div>
 
-            <div className="inline-flex items-center rounded-lg border border-[#EBDCCB] bg-[#F9F3E9] p-1">
-              {(
-                [
-                  ['all', 'All'],
-                  ['single_roll', 'Crepe Rolls'],
-                  ['combo_box', 'Combo Boxes'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setCategoryFilter(key)}
-                  className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    categoryFilter === key
-                      ? 'bg-white text-[#9E1B24] shadow-xs'
-                      : 'text-[#765F59] hover:text-[#2A1815]'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <div className="inline-flex items-center rounded-lg border border-[#EBDCCB] bg-[#F9F3E9] p-1">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['single_roll', 'Crepe Rolls'],
+                    ['combo_box', 'Combo Boxes'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setCategoryFilter(key)}
+                    className={`rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      categoryFilter === key
+                        ? 'bg-white text-[#9E1B24] shadow-xs'
+                        : 'text-[#765F59] hover:text-[#2A1815]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Mobile & Tablet only: separate red Checkout button jumping to Counter Order below */}
+              <button
+                type="button"
+                onClick={() =>
+                  checkoutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="lg:hidden inline-flex items-center gap-1.5 rounded-lg bg-[#9E1B24] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#82141C] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                <span>Checkout{totalCartItemsCount > 0 ? ` (${totalCartItemsCount})` : ''}</span>
+              </button>
             </div>
           </div>
         </div>
 
-        {/* 3-Column Uniform Product Card Grid (compact 3-up on mobile, unchanged on sm/lg/PC) */}
-        <div className="grid grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+        {/* Product Card Grid: 3-per-row on mobile, 4-per-row on desktop/tablet */}
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
           {filteredProducts.map((product) => {
             const walkInTotal = effectiveStock.walkIn[product.id] ?? 0;
             const addable = remainingAddable[product.id] ?? 0;
@@ -342,11 +294,11 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                   )}
                 </div>
 
-                <div className="flex flex-1 flex-col justify-between p-2 sm:p-3.5">
+                <div className="flex flex-1 flex-col justify-between p-2 sm:p-2.5">
                   <div>
-                    <div className="flex items-baseline justify-between gap-1 sm:gap-2">
+                    <div className="flex items-baseline justify-between gap-1 sm:gap-1.5">
                       <h3
-                        className={`font-display text-xs sm:text-base font-bold leading-tight sm:leading-snug lowercase line-clamp-2 sm:line-clamp-none ${
+                        className={`font-display text-xs sm:text-sm font-bold leading-tight sm:leading-snug lowercase line-clamp-2 ${
                           isLocked ? 'text-[#765F59] line-through' : 'text-[#9E1B24]'
                         }`}
                       >
@@ -354,10 +306,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                       </h3>
                     </div>
 
-                    <div className="hidden sm:flex mt-1 items-center gap-1.5 text-xs text-[#765F59]">
-                      <span className="font-mono">{product.sku}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{product.category === 'combo_box' ? 'Assorted Combo' : 'Single Roll'}</span>
+                    <div className="hidden sm:flex mt-0.5 items-center gap-1 text-[11px] text-[#765F59]">
+                      <span className="font-mono truncate">{product.sku}</span>
                     </div>
 
                     {product.category === 'combo_box' && product.components && (
@@ -402,23 +352,20 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
         </div>
       </div>
 
-      {/* Right 4 columns: Contiguous Checkout, Loyalty 8-Stamp Card & Cart Rail */}
+      {/* Right 4 columns: Contiguous Checkout & Cart Rail */}
       <aside
         ref={checkoutRef}
-        className="xl:col-span-4 xl:sticky xl:top-20 rounded-2xl border border-[#EBDCCB] bg-white p-5"
+        className="lg:col-span-4 lg:sticky lg:top-20 rounded-2xl border border-[#EBDCCB] bg-white p-5"
       >
         <div className="flex items-center justify-between border-b border-[#F3E9DB] pb-3.5">
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-4.5 w-4.5 text-[#9E1B24]" />
             <h2 className="font-display text-lg font-bold text-[#2A1815]">Counter Order</h2>
           </div>
-          {(cart.length > 0 || redeemFreeRollId) && (
+          {cart.length > 0 && (
             <button
               type="button"
-              onClick={() => {
-                setCart([]);
-                setRedeemFreeRollId(null);
-              }}
+              onClick={() => setCart([])}
               className="text-xs font-medium text-[#765F59] hover:text-[#9E1B24] cursor-pointer"
             >
               Clear order
@@ -426,161 +373,9 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
           )}
         </div>
 
-        {/* Unified 11-Digit Mobile Loyalty Lookup */}
-        <div className="mt-4 border-b border-[#F3E9DB] pb-4">
-          <div className="flex items-center justify-between gap-3">
-            <label
-              htmlFor="pos-loyalty-mobile"
-              className="text-xs font-semibold text-[#2A1815]"
-            >
-              Customer Loyalty (Buy 8, Get 1 Free)
-            </label>
-            <span className="font-mono text-[11px] text-[#765F59] whitespace-nowrap shrink-0">
-              11 digits · Optional
-            </span>
-          </div>
-
-          <div className="relative mt-2">
-            <Smartphone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#4B77BE]" />
-            <input
-              id="pos-loyalty-mobile"
-              type="tel"
-              inputMode="numeric"
-              value={mobileInput}
-              onChange={(e) => {
-                const digits = e.target.value.replace(/\D/g, '').slice(0, 11);
-                setMobileInput(digits);
-                if (!isValidPhMobile(digits)) setRedeemFreeRollId(null);
-              }}
-              placeholder="09171234567"
-              className="w-full rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] py-2 pl-9 pr-3 font-mono text-sm text-[#2A1815] tabular-nums placeholder:text-[#765F59]/60 focus:border-[#4B77BE] focus:outline-none"
-            />
-          </div>
-
-          {/* Quick-pick regulars for fast counter lookup */}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#765F59]">
-            <span>Regulars:</span>
-            {customers.slice(0, 3).map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => {
-                  setMobileInput(c.mobile);
-                  setGuestNameInput(c.name);
-                }}
-                className="font-medium text-[#4B77BE] hover:underline cursor-pointer"
-              >
-                {c.name.split(' ')[0]} ({c.stampCount}/8)
-              </button>
-            ))}
-          </div>
-
-          {validMobile && (
-            <div className="mt-3 rounded-xl bg-[#F9F3E9] p-3">
-              {matchedCustomer ? (
-                <>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#2A1815]">{matchedCustomer.name}</span>
-                    <span className="font-mono font-semibold text-[#9E1B24] tabular-nums">
-                      {matchedCustomer.stampCount} / 8 stamps
-                    </span>
-                  </div>
-
-                  {/* 8-Heart Stamp Progress Bar */}
-                  <div className="mt-2.5 grid grid-cols-8 gap-1.5">
-                    {Array.from({ length: 8 }).map((_, idx) => {
-                      const filled = idx < Math.min(8, matchedCustomer.stampCount);
-                      return (
-                        <div
-                          key={idx}
-                          className={`flex h-7 items-center justify-center rounded-md border ${
-                            filled
-                              ? 'border-[#F48296] bg-[#F48296]/15 text-[#F48296]'
-                              : 'border-[#EBDCCB] bg-white text-[#EBDCCB]'
-                          }`}
-                        >
-                          <Heart
-                            className="h-3.5 w-3.5"
-                            fill={filled ? 'currentColor' : 'none'}
-                          />
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {canRedeemFreeRoll ? (
-                    <div className="mt-3 space-y-2">
-                      <button
-                        type="button"
-                        onClick={handleToggleRedeem}
-                        className={`flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors cursor-pointer ${
-                          redeemFreeRollId
-                            ? 'bg-[#9E1B24] text-white'
-                            : 'border border-[#9E1B24] bg-white text-[#9E1B24] hover:bg-[#9E1B24]/5'
-                        }`}
-                      >
-                        <Gift className="h-3.5 w-3.5" />
-                        {redeemFreeRollId
-                          ? 'Free Roll Applied (8 Stamps) — Click to Cancel'
-                          : 'Redeem 1 Free Crepe Roll Now (8 Stamps)'}
-                      </button>
-
-                      {redeemFreeRollId && (
-                        <div className="space-y-1.5">
-                          <label className="block text-[11px] font-medium text-[#765F59]">
-                            Choose free flavor (Zero-Void: Debit 6020 / Credit 4010 + COGS):
-                          </label>
-                          <select
-                            value={redeemFreeRollId}
-                            onChange={(e) => setRedeemFreeRollId(e.target.value)}
-                            className="w-full rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#2A1815] focus:border-[#4B77BE] focus:outline-none"
-                          >
-                            {availableRewardRolls.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {r.name} (Retail {formatCentavos(r.retailPriceCentavos)} · Cost{' '}
-                                {formatCentavos(r.unitCostCentavos)})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-[11px] text-[#765F59]">
-                      {8 - matchedCustomer.stampCount} more roll
-                      {8 - matchedCustomer.stampCount === 1 ? '' : 's'} to unlock a free crepe roll
-                      {rollsEarningStamps > 0 ? ` (+${rollsEarningStamps} from this cart)` : ''}.
-                    </p>
-                  )}
-                </>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#4B77BE]">New Loyalty Member</span>
-                    <span className="font-mono text-[#765F59] tabular-nums">
-                      0 / 8 stamps
-                    </span>
-                  </div>
-                  <input
-                    type="text"
-                    value={guestNameInput}
-                    onChange={(e) => setGuestNameInput(e.target.value)}
-                    placeholder="Guest name (optional)"
-                    className="w-full rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 text-xs text-[#2A1815] focus:border-[#4B77BE] focus:outline-none"
-                  />
-                  <p className="text-[11px] text-[#765F59]">
-                    Auto-enrolls on checkout · earns +{rollsEarningStamps} stamp
-                    {rollsEarningStamps === 1 ? '' : 's'}.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
         {/* Cart Line Items */}
         <div className="mt-4 max-h-64 space-y-2.5 overflow-y-auto pr-1">
-          {cart.length === 0 && !freeRollProduct ? (
+          {cart.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[#EBDCCB] bg-[#FFFDF7] px-4 py-7 text-center">
               <p className="text-sm font-medium text-[#2A1815]">No rolls selected yet</p>
               <p className="mt-1 text-xs text-[#765F59]">
@@ -638,22 +433,6 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                   </div>
                 );
               })}
-
-              {freeRollProduct && (
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-[#F48296]/12 px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-[#9E1B24]">
-                      Free Reward: {freeRollProduct.name}
-                    </p>
-                    <p className="font-mono text-[11px] text-[#765F59] tabular-nums">
-                      6020 Promo Expense {formatCentavos(freeRollProduct.retailPriceCentavos)}
-                    </p>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-[#9E1B24] tabular-nums">
-                    ₱0.00
-                  </span>
-                </div>
-              )}
             </>
           )}
         </div>
@@ -716,16 +495,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
               <span>Paid Items</span>
               <span className="font-mono tabular-nums">{formatCentavos(subtotalCentavos)}</span>
             </div>
-            {freeRollProduct && (
-              <div className="flex items-center justify-between text-xs text-[#9E1B24]">
-                <span>8-Stamp Loyalty Promo (6020)</span>
-                <span className="font-mono tabular-nums">
-                  -{formatCentavos(freeRollProduct.retailPriceCentavos)}
-                </span>
-              </div>
-            )}
             <div className="flex items-center justify-between border-t border-[#EBDCCB] pt-2 text-base font-bold text-[#2A1815]">
-              <span>Cash / Clearing Due</span>
+              <span>Total Due</span>
               <span className="font-mono text-[#9E1B24] tabular-nums">
                 {formatCentavos(subtotalCentavos)}
               </span>
@@ -736,7 +507,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
             type="submit"
             disabled={
               submitting ||
-              (cart.length === 0 && !redeemFreeRollId) ||
+              cart.length === 0 ||
               ((paymentMethod === 'gcash' || paymentMethod === 'maya') &&
                 subtotalCentavos > 0 &&
                 paymentReference.trim().length < 4)
@@ -752,9 +523,9 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
         </form>
       </aside>
 
-      {/* Mobile-only Sticky Quick Checkout Bar (hidden on PC xl:+) */}
+      {/* Mobile/Tablet Sticky Quick Checkout Bar (hidden on lg:+ where Counter Order is on the right) */}
       {totalCartItemsCount > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EBDCCB] bg-[#FFFDF7]/95 px-3 py-2.5 shadow-[0_-6px_20px_rgba(42,24,21,0.12)] backdrop-blur-md xl:hidden">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EBDCCB] bg-[#FFFDF7]/95 px-3 py-2.5 shadow-[0_-6px_20px_rgba(42,24,21,0.12)] backdrop-blur-md lg:hidden">
           <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
             <button
               type="button"
@@ -846,7 +617,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
             {receipt.journalLines && receipt.journalLines.length > 0 && (
               <div className="mt-4 rounded-xl border border-[#EBDCCB] bg-white p-4">
                 <p className="text-xs font-semibold text-[#4B77BE]">
-                  Immutable Double-Entry Journal Lines (Integer Centavos)
+                  Immutable Double-Entry Journal Lines (PHP)
                 </p>
                 <div className="mt-2 overflow-x-auto">
                   <table className="w-full text-left text-xs">

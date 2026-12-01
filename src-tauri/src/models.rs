@@ -299,6 +299,16 @@ pub struct CustomProductInput {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct UpdateProductInput {
+    pub name: Option<String>,
+    pub retail_price_centavos: Option<i64>,
+    pub unit_cost_centavos: Option<i64>,
+    pub default_shelf_life_hours: Option<i64>,
+    pub accent_color: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SimulateDepletionInput {
     pub product_id: String,
 }
