@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   CreditCard,
@@ -58,6 +58,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
   const [paymentReference, setPaymentReference] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SaleReceiptModalData | null>(null);
+  const checkoutRef = useRef<HTMLElement | null>(null);
 
   const productMap = useMemo(() => new Map(products.map((p) => [p.id, p])), [products]);
   const singleRolls = useMemo(
@@ -199,10 +200,10 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
     }
   };
 
-  const handleCheckout = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitOrder = async () => {
     if (cart.length === 0 && !redeemFreeRollId) return;
     if ((paymentMethod === 'gcash' || paymentMethod === 'maya') && subtotalCentavos > 0 && paymentReference.trim().length < 4) {
+      checkoutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
     }
 
@@ -227,10 +228,20 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
     }
   };
 
+  const handleCheckout = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitOrder();
+  };
+
+  const totalCartItemsCount = useMemo(
+    () => cart.reduce((sum, i) => sum + i.quantity, 0) + (redeemFreeRollId ? 1 : 0),
+    [cart, redeemFreeRollId]
+  );
+
   const lockedCount = products.filter((p) => (effectiveStock.walkIn[p.id] ?? 0) <= 0).length;
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+    <div className="grid grid-cols-1 gap-6 pb-24 xl:pb-0 xl:grid-cols-12 items-start">
       {/* Left 8 columns: Classic Crepe Rolls & Combo Menu Grid */}
       <div className="xl:col-span-8 space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
@@ -283,8 +294,8 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
           </div>
         </div>
 
-        {/* 3-Column Uniform Product Card Grid */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {/* 3-Column Uniform Product Card Grid (compact 3-up on mobile, unchanged on sm/lg/PC) */}
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {filteredProducts.map((product) => {
             const walkInTotal = effectiveStock.walkIn[product.id] ?? 0;
             const addable = remainingAddable[product.id] ?? 0;
@@ -300,7 +311,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 type="button"
                 disabled={isLocked || isMaxed}
                 onClick={() => addToCart(product)}
-                className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-all duration-150 ${
+                className={`group relative flex flex-col overflow-hidden rounded-lg sm:rounded-xl border text-left transition-all duration-150 ${
                   isLocked
                     ? 'cursor-not-allowed border-[#9E1B24]/30 bg-[#FAF5F2]'
                     : isMaxed
@@ -312,29 +323,30 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                   <CrepeVisual product={product} isLocked={isLocked} />
 
                   {isLocked && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#2A1815]/68 p-4 text-center">
-                      <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-white uppercase">
-                        <Lock className="h-3.5 w-3.5 text-[#F48296]" />
-                        Auto-Locked · Sold Out
+                    <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#2A1815]/68 p-1.5 sm:p-4 text-center">
+                      <div className="flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-xs font-bold tracking-wide text-white uppercase">
+                        <Lock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-[#F48296] shrink-0" />
+                        <span className="sm:hidden">Sold Out</span>
+                        <span className="hidden sm:inline">Auto-Locked · Sold Out</span>
                       </div>
-                      <p className="mt-1.5 text-[11px] leading-snug text-[#FFFDF7]/90">
+                      <p className="hidden sm:block mt-1.5 text-[11px] leading-snug text-[#FFFDF7]/90">
                         {lockReason || 'Walk-in counter stock is 0'}
                       </p>
                     </div>
                   )}
 
                   {inCartQty > 0 && !isLocked && (
-                    <div className="absolute left-2.5 top-2.5 flex h-7 min-w-7 items-center justify-center rounded-lg bg-[#9E1B24] px-2 font-mono text-xs font-bold text-white tabular-nums shadow-sm">
+                    <div className="absolute left-1.5 top-1.5 sm:left-2.5 sm:top-2.5 flex h-5 min-w-5 sm:h-7 sm:min-w-7 items-center justify-center rounded-md sm:rounded-lg bg-[#9E1B24] px-1 sm:px-2 font-mono text-[10px] sm:text-xs font-bold text-white tabular-nums shadow-sm">
                       ×{inCartQty}
                     </div>
                   )}
                 </div>
 
-                <div className="flex flex-1 flex-col justify-between p-3.5">
+                <div className="flex flex-1 flex-col justify-between p-2 sm:p-3.5">
                   <div>
-                    <div className="flex items-baseline justify-between gap-2">
+                    <div className="flex items-baseline justify-between gap-1 sm:gap-2">
                       <h3
-                        className={`font-display text-base font-bold leading-snug lowercase ${
+                        className={`font-display text-xs sm:text-base font-bold leading-tight sm:leading-snug lowercase line-clamp-2 sm:line-clamp-none ${
                           isLocked ? 'text-[#765F59] line-through' : 'text-[#9E1B24]'
                         }`}
                       >
@@ -342,14 +354,14 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                       </h3>
                     </div>
 
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-[#765F59]">
+                    <div className="hidden sm:flex mt-1 items-center gap-1.5 text-xs text-[#765F59]">
                       <span className="font-mono">{product.sku}</span>
                       <span aria-hidden="true">·</span>
                       <span>{product.category === 'combo_box' ? 'Assorted Combo' : 'Single Roll'}</span>
                     </div>
 
                     {product.category === 'combo_box' && product.components && (
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-[#765F59]">
+                      <p className="hidden sm:block mt-1.5 text-[11px] leading-relaxed text-[#765F59]">
                         Min-stock rule:{' '}
                         {product.components
                           .map((c) => {
@@ -362,7 +374,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                     )}
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-[#F3E9DB] pt-2.5 text-xs">
+                  <div className="mt-1.5 sm:mt-3 flex items-center justify-between border-t border-[#F3E9DB] pt-1.5 sm:pt-2.5 text-[10px] sm:text-xs">
                     <span
                       className={`font-mono font-semibold tabular-nums ${
                         isLocked
@@ -372,11 +384,14 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                             : 'text-[#15803D]'
                       }`}
                     >
-                      {isLocked
-                        ? '0 walk-in left'
-                        : `${addable} walk-in ${inCartQty > 0 ? `(${walkInTotal} total)` : 'left'}`}
+                      <span className="sm:hidden">{isLocked ? '0 left' : `${addable} left`}</span>
+                      <span className="hidden sm:inline">
+                        {isLocked
+                          ? '0 walk-in left'
+                          : `${addable} walk-in ${inCartQty > 0 ? `(${walkInTotal} total)` : 'left'}`}
+                      </span>
                     </span>
-                    <span className="font-mono text-[11px] text-[#765F59] tabular-nums">
+                    <span className="hidden sm:inline font-mono text-[11px] text-[#765F59] tabular-nums">
                       {onlinePool} online
                     </span>
                   </div>
@@ -388,7 +403,10 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
       </div>
 
       {/* Right 4 columns: Contiguous Checkout, Loyalty 8-Stamp Card & Cart Rail */}
-      <aside className="xl:col-span-4 xl:sticky xl:top-20 rounded-2xl border border-[#EBDCCB] bg-white p-5">
+      <aside
+        ref={checkoutRef}
+        className="xl:col-span-4 xl:sticky xl:top-20 rounded-2xl border border-[#EBDCCB] bg-white p-5"
+      >
         <div className="flex items-center justify-between border-b border-[#F3E9DB] pb-3.5">
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-4.5 w-4.5 text-[#9E1B24]" />
@@ -733,6 +751,49 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
           </button>
         </form>
       </aside>
+
+      {/* Mobile-only Sticky Quick Checkout Bar (hidden on PC xl:+) */}
+      {totalCartItemsCount > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-[#EBDCCB] bg-[#FFFDF7]/95 px-3 py-2.5 shadow-[0_-6px_20px_rgba(42,24,21,0.12)] backdrop-blur-md xl:hidden">
+          <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                checkoutRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              className="flex min-w-0 items-center gap-2 rounded-xl border border-[#EBDCCB] bg-white px-2.5 py-2 text-left active:scale-[0.98] cursor-pointer"
+            >
+              <span className="flex h-6 min-w-6 items-center justify-center rounded-md bg-[#9E1B24]/10 px-1.5 font-mono text-xs font-bold text-[#9E1B24] tabular-nums">
+                {totalCartItemsCount}
+              </span>
+              <div className="min-w-0">
+                <p className="text-[10px] font-medium leading-none text-[#765F59]">View Order</p>
+                <p className="mt-0.5 font-mono text-xs font-bold text-[#2A1815] tabular-nums">
+                  {formatCentavos(subtotalCentavos)}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => void submitOrder()}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#9E1B24] px-4 py-2.5 text-xs font-bold text-white shadow-sm active:scale-[0.99] disabled:opacity-50 cursor-pointer"
+            >
+              <ShoppingBag className="h-4 w-4 shrink-0" />
+              <span className="truncate">
+                {submitting
+                  ? 'Posting...'
+                  : (paymentMethod === 'gcash' || paymentMethod === 'maya') &&
+                      subtotalCentavos > 0 &&
+                      paymentReference.trim().length < 4
+                    ? 'Enter Payment Ref →'
+                    : `Quick Checkout · ${formatCentavos(subtotalCentavos)}`}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Receipt & Posted Double-Entry Journal Modal */}
       {receipt && (

@@ -16,7 +16,7 @@ export const HeartPriceTag: React.FC<{ centavos: number; muted?: boolean }> = ({
 }) => {
   return (
     <div
-      className="relative inline-flex h-11 w-12 items-center justify-center select-none"
+      className="relative inline-flex h-7 w-8 sm:h-11 sm:w-12 items-center justify-center select-none"
       aria-label={`Price ${formatShortPeso(centavos)}`}
     >
       <svg
@@ -27,7 +27,7 @@ export const HeartPriceTag: React.FC<{ centavos: number; muted?: boolean }> = ({
       >
         <path d="M32 54.5C30.8 53.6 6 35.8 6 19.8 6 10.6 13.1 4 21.6 4c5.1 0 8.5 2.4 10.4 5.3C33.9 6.4 37.3 4 42.4 4 50.9 4 58 10.6 58 19.8c0 16-24.8 33.8-26 34.7z" />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center pb-1 font-mono text-[11px] font-semibold tracking-tight text-white tabular-nums">
+      <span className="absolute inset-0 flex items-center justify-center pb-0.5 sm:pb-1 font-mono text-[9px] sm:text-[11px] font-semibold tracking-tight text-white tabular-nums">
         {formatShortPeso(centavos)}
       </span>
     </div>
@@ -191,7 +191,7 @@ export const CrepeVisual: React.FC<CrepeVisualProps> = ({
       )}
 
       {showHeartPrice && (
-        <div className="absolute right-2.5 bottom-2">
+        <div className="absolute right-1 bottom-1 sm:right-2.5 sm:bottom-2">
           <HeartPriceTag centavos={product.retailPriceCentavos} muted={isLocked} />
         </div>
       )}
