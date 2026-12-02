@@ -1,37 +1,33 @@
-# Dream Rolls POS & Ledger (PWA)
+# Dream Rolls POS (`v1.1.0`)
 
-Offline-first Point-of-Sale, Batch Allocation, Chilled Shelf-Life Monitor, Express Pickup Queue, and Automated Double-Entry Centavo Ledger for **Dream Rolls Classic Crepe Rolls (Sta. Mesa, Manila)**.
+Offline-first Point-of-Sale, Menu Editor, Batch Allocation, Chilled Shelf-Life Monitor, Express Pickup Queue, Live Spreadsheet Viewer, and Double-Entry Ledger for **Dream Rolls Classic Crepe Rolls (Sta. Mesa, Manila)**.
 
-## Download Native Apps (Rust + Tauri v2 — 100% Offline)
+Built with **Rust + Tauri v2** and an embedded local **SQLite** database (`rusqlite`) — 100% offline with zero external server required.
 
-Built with **Rust**, **Tauri v2**, and an embedded local **SQLite** database (`rusqlite`) — no internet or server required. Share the installer files directly to any Windows PC or Android phone/tablet:
+## Download Native Apps (Windows `.exe` & Android `.apk`)
 
-- **Latest Downloads (Windows `.exe` & Android `.apk`):** https://github.com/ghiiisLaine/Dream-Rolls/releases/latest
-- **Build Pipeline:** GitHub Actions compiles `Dream-Rolls-POS-Ledger-Windows-Setup.exe`, `Dream-Rolls-POS-Ledger-Portable.exe`, and signed `Dream-Rolls-POS-Ledger-Android.apk` automatically on every push to `main`.
+Share these files directly to any Windows PC or Android phone/tablet:
 
-## Live Web App (HTTPS PWA)
+- **Latest Release Page:** https://github.com/ghiiisLaine/Dream-Rolls/releases/latest
+- **Android App (`.apk`):** `Dream-Rolls-POS-Ledger-Android.apk` (signed for direct install)
+- **Windows Installer (`.exe`):** `Dream-Rolls-POS-Ledger-Windows-Setup.exe`
+- **Windows Portable (`.exe`):** `Dream-Rolls-POS-Ledger-Portable.exe`
 
-- **Live URL:** https://dream-rolls.vercel.app
-- **Vercel Dashboard:** https://vercel.com/ghiiislaine/dream-rolls
+Every push to `main` automatically compiles updated Windows `.exe` and Android `.apk` files via GitHub Actions (`.github/workflows/build-native.yml`).
 
-### Install as a Standalone App
-- **Windows / Mac / Chromebook (Chrome or Edge):** Open https://dream-rolls.vercel.app and click **Install POS App** / **Install PWA** in the top-right header (or the install icon in the address bar).
-- **Android (Chrome):** Open https://dream-rolls.vercel.app and tap **Install POS App** (or menu **⋮ → Install app**).
-- **iPad / iPhone (Safari):** Open https://dream-rolls.vercel.app, tap **Share**, and select **Add to Home Screen**.
+## Run Locally (Development)
 
-## Run Locally
-
-**Prerequisites:** Node.js
+**Prerequisites:** Node.js (plus Rust + Tauri v2 for native builds)
 
 1. Install dependencies:
    ```bash
    npm install
    ```
-2. Start the development server:
+2. Start the local dev server:
    ```bash
    npm run dev
    ```
-3. Build for production (generates PWA `manifest.webmanifest` and Workbox `sw.js`):
+3. Build the frontend:
    ```bash
    npm run build
    ```
