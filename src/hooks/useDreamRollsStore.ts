@@ -7,7 +7,7 @@ import {
   replaceOutboxInIdb,
   saveSnapshotToIdb,
 } from '../lib/idb.ts';
-import { apiFetch, isTauriRuntime } from '../lib/apiClient.ts';
+import { apiFetch, isTauriRuntime, saveExportFile } from '../lib/apiClient.ts';
 import { renderAnalyticsChartsToPng } from '../lib/chartCanvas.ts';
 import {
   computeEffectiveStock,
@@ -386,7 +386,7 @@ export function useDreamRollsStore() {
 
         pushToast({
           kind: 'info',
-          title: 'Saved offline to IndexedDB Outbox',
+          title: 'Saved offline — will sync automatically',
           detail: 'Walk-in stock updated locally. Will commit to ledger on reconnect.',
         });
 
@@ -696,6 +696,7 @@ export function useDreamRollsStore() {
       unitCostCentavos: number;
       defaultShelfLifeHours: number;
       accentColor: string;
+      imageUrl?: string | null;
       components?: { componentProductId: string; requiredQty: number }[];
     }) => {
       if (isOffline) {
@@ -726,7 +727,7 @@ export function useDreamRollsStore() {
     [isOffline, pushToast]
   );
 
-  // 7b. Update Existing Menu Item (Price, Name, Cost, Shelf Life)
+  // 7b. Update Existing Menu Item (Price, Name, Cost, Shelf Life, Photo, Combo Components)
   const updateMenuItem = useCallback(
     async (
       productId: string,
@@ -736,6 +737,8 @@ export function useDreamRollsStore() {
         unitCostCentavos?: number;
         defaultShelfLifeHours?: number;
         accentColor?: string;
+        imageUrl?: string | null;
+        components?: { componentProductId: string; requiredQty: number }[];
       }
     ) => {
       if (isOffline) {
@@ -972,22 +975,18 @@ export function useDreamRollsStore() {
       };
 
       const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
+      const filename = `dreamrolls-backup-${stamp}.json`;
       const blob = new Blob([JSON.stringify(fullPayload, null, 2)], {
         type: 'application/json',
       });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `dreamrolls-backup-${stamp}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      const savedPath = await saveExportFile(filename, blob);
 
       pushToast({
         kind: 'success',
-        title: 'Store backup downloaded (.json)',
-        detail: `Saved ${bundle.tables.production_batches.length} batches, ${bundle.tables.products.length} menu items, and ${bundle.tables.journal_entries.length} ledger journals.`,
+        title: `Saved ${filename}`,
+        detail: savedPath
+          ? `Saved to: ${savedPath}`
+          : `Saved ${bundle.tables.production_batches.length} batches, ${bundle.tables.products.length} menu items, and ${bundle.tables.journal_entries.length} ledger journals.`,
       });
       return true;
     } catch (err) {
@@ -1081,19 +1080,15 @@ export function useDreamRollsStore() {
 
       const blob = await res.blob();
       const dateStr = new Date().toISOString().slice(0, 10);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `dreamrolls-analytics-${dateStr}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      const filename = `dreamrolls-analytics-${dateStr}.xlsx`;
+      const savedPath = await saveExportFile(filename, blob);
 
       pushToast({
         kind: 'success',
-        title: `Saved dreamrolls-analytics-${dateStr}.xlsx`,
-        detail: 'Check your Downloads folder (or use Copy for Google Sheets in the Live Spreadsheet Viewer to paste directly).',
+        title: `Saved ${filename}`,
+        detail: savedPath
+          ? `Saved to: ${savedPath}`
+          : 'Check your Downloads folder (or use Copy for Google Sheets in the Live Spreadsheet Viewer to paste directly).',
       });
       return true;
     } catch (err) {
@@ -1105,6 +1100,41 @@ export function useDreamRollsStore() {
       return false;
     }
   }, [snapshot, isOffline, nowMs, pushToast]);
+
+  // 13. Start Fresh Store (Clears demo/transactional batches, pre-orders & journals; preserves Menu & Chart of Accounts)
+  const resetStoreData = useCallback(async (): Promise<boolean> => {
+    if (isOffline) {
+      pushToast({ kind: 'warning', title: 'Reconnect to reset store data' });
+      return false;
+    }
+    try {
+      const res = await apiFetch('/api/store/reset', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        pushToast({ kind: 'error', title: 'Reset Failed', detail: data.error });
+        return false;
+      }
+      if (data.snapshot) {
+        setSnapshot(data.snapshot);
+        await saveSnapshotToIdb(data.snapshot);
+      }
+      await replaceOutboxInIdb([]);
+      setOutbox([]);
+      pushToast({
+        kind: 'success',
+        title: 'Store reset for a fresh start',
+        detail: 'Cleared demo batches, pre-orders, and journals while keeping your Menu and Chart of Accounts.',
+      });
+      return true;
+    } catch (err) {
+      pushToast({
+        kind: 'error',
+        title: 'Reset Failed',
+        detail: err instanceof Error ? err.message : 'Unable to reset store data.',
+      });
+      return false;
+    }
+  }, [isOffline, pushToast]);
 
   return {
     snapshot,
@@ -1141,5 +1171,6 @@ export function useDreamRollsStore() {
     downloadJsonBackup,
     importJsonBackup,
     downloadExcelAnalytics,
+    resetStoreData,
   };
 }

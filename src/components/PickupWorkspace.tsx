@@ -188,7 +188,7 @@ export const PickupWorkspace: React.FC<PickupWorkspaceProps> = ({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by 09XX mobile number, QR code (DR-2026-0101), or GCash/Maya ref..."
-            className="w-full rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] py-2 pl-9 pr-3 text-sm text-[#2A1815] placeholder:text-[#765F59]/70 focus:border-[#4B77BE] focus:outline-none"
+            className="w-full rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] py-2 pl-9 pr-3 text-base sm:text-sm text-[#2A1815] placeholder:text-[#765F59]/70 focus:border-[#4B77BE] focus:outline-none"
           />
         </div>
 

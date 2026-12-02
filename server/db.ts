@@ -1752,6 +1752,7 @@ export function createCustomProduct(input: {
   unitCostCentavos: number;
   defaultShelfLifeHours: number;
   accentColor: string;
+  imageUrl?: string | null;
   components?: { componentProductId: string; requiredQty: number }[];
 }) {
   const tx = sqlite.transaction(() => {
@@ -1781,7 +1782,7 @@ export function createCustomProduct(input: {
     sqlite
       .prepare(
         `INSERT INTO products (id, sku, name, category, retail_price_centavos, unit_cost_centavos, default_shelf_life_hours, image_url, visual_key, accent_color)
-         VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
@@ -1791,6 +1792,7 @@ export function createCustomProduct(input: {
         input.retailPriceCentavos,
         computedCost,
         input.defaultShelfLifeHours,
+        input.imageUrl ?? null,
         input.category === 'combo_box' ? 'combo_box_custom' : 'custom_roll',
         input.accentColor || '#9E1B24'
       );
@@ -1812,7 +1814,7 @@ export function createCustomProduct(input: {
   return out;
 }
 
-// 7b. Update Existing Menu Product (Name, Retail Price, Unit Cost, Shelf Life)
+// 7b. Update Existing Menu Product (Name, Retail Price, Unit Cost, Shelf Life, Photo, Combo Components)
 export function updateProduct(
   productId: string,
   input: {
@@ -1821,6 +1823,8 @@ export function updateProduct(
     unitCostCentavos?: number;
     defaultShelfLifeHours?: number;
     accentColor?: string;
+    imageUrl?: string | null;
+    components?: { componentProductId: string; requiredQty: number }[];
   }
 ) {
   const tx = sqlite.transaction(() => {
@@ -1840,7 +1844,7 @@ export function updateProduct(
     if (!Number.isInteger(nextPrice) || nextPrice <= 0) {
       throw new DomainError('Retail price must be greater than zero.', 400, 'INVALID_PRICE');
     }
-    const nextCost =
+    let nextCost =
       input.unitCostCentavos !== undefined
         ? Math.trunc(input.unitCostCentavos)
         : existing.unit_cost_centavos;
@@ -1852,14 +1856,43 @@ export function updateProduct(
         ? Math.max(1, Math.min(72, Math.trunc(input.defaultShelfLifeHours)))
         : existing.default_shelf_life_hours;
     const nextAccent = input.accentColor?.trim() || existing.accent_color;
+    const nextImageUrl = input.imageUrl !== undefined ? input.imageUrl : existing.image_url;
+
+    if (existing.category === 'combo_box' && input.components !== undefined) {
+      if (input.components.length === 0) {
+        throw new DomainError('Combo box must include at least one single crepe roll component.', 400, 'MISSING_COMPONENTS');
+      }
+      // Deduplicate/merge duplicate componentProductId entries
+      const merged = new Map<string, number>();
+      for (const c of input.components) {
+        merged.set(c.componentProductId, (merged.get(c.componentProductId) ?? 0) + Math.max(1, Math.trunc(c.requiredQty)));
+      }
+      let computedCost = 0;
+      for (const [compId, reqQty] of merged.entries()) {
+        const comp = sqlite.prepare('SELECT unit_cost_centavos, category FROM products WHERE id = ?').get(compId) as any;
+        if (!comp || comp.category !== 'single_roll') {
+          throw new DomainError('Combo components must be valid single crepe rolls.', 400, 'INVALID_COMPONENT');
+        }
+        computedCost += comp.unit_cost_centavos * reqQty;
+      }
+      nextCost = computedCost;
+
+      sqlite.prepare('DELETE FROM combo_components WHERE combo_product_id = ?').run(productId);
+      const ins = sqlite.prepare(
+        'INSERT INTO combo_components (combo_product_id, component_product_id, required_qty) VALUES (?, ?, ?)'
+      );
+      for (const [compId, reqQty] of merged.entries()) {
+        ins.run(productId, compId, reqQty);
+      }
+    }
 
     sqlite
       .prepare(
         `UPDATE products
-         SET name = ?, retail_price_centavos = ?, unit_cost_centavos = ?, default_shelf_life_hours = ?, accent_color = ?
+         SET name = ?, retail_price_centavos = ?, unit_cost_centavos = ?, default_shelf_life_hours = ?, accent_color = ?, image_url = ?
          WHERE id = ?`
       )
-      .run(nextName, nextPrice, nextCost, nextShelf, nextAccent, productId);
+      .run(nextName, nextPrice, nextCost, nextShelf, nextAccent, nextImageUrl, productId);
 
     return { ok: true, id: productId };
   });
@@ -2325,5 +2358,54 @@ export function importFullDatabaseBackup(bundle: FullBackupBundle) {
   const restoredCounts = restoreTx();
   invalidateCache();
   return restoredCounts;
+}
+
+// 12. Start Fresh Store (Clears demo/transactional batches, pre-orders, and journals while keeping Menu & Chart of Accounts)
+export function resetStoreTransactions() {
+  const resetTx = sqlite.transaction(() => {
+    sqlite.exec(`
+      DROP TRIGGER IF EXISTS trg_immutable_journal_entries_upd;
+      DROP TRIGGER IF EXISTS trg_immutable_journal_entries_del;
+      DROP TRIGGER IF EXISTS trg_immutable_journal_lines_upd;
+      DROP TRIGGER IF EXISTS trg_immutable_journal_lines_del;
+    `);
+    try {
+      sqlite.exec(`
+        DELETE FROM idempotency_receipts;
+        DELETE FROM loyalty_events;
+        DELETE FROM preorders;
+        DELETE FROM journal_lines;
+        DELETE FROM journal_entries;
+        DELETE FROM production_batches;
+        DELETE FROM customers;
+      `);
+    } finally {
+      sqlite.exec(`
+        CREATE TRIGGER IF NOT EXISTS trg_immutable_journal_entries_upd
+          BEFORE UPDATE ON journal_entries
+          BEGIN
+            SELECT RAISE(ABORT, 'Immutable Ledger: journal_entries cannot be updated.');
+          END;
+        CREATE TRIGGER IF NOT EXISTS trg_immutable_journal_entries_del
+          BEFORE DELETE ON journal_entries
+          BEGIN
+            SELECT RAISE(ABORT, 'Immutable Ledger: journal_entries cannot be deleted.');
+          END;
+        CREATE TRIGGER IF NOT EXISTS trg_immutable_journal_lines_upd
+          BEFORE UPDATE ON journal_lines
+          BEGIN
+            SELECT RAISE(ABORT, 'Immutable Ledger: journal_lines cannot be updated.');
+          END;
+        CREATE TRIGGER IF NOT EXISTS trg_immutable_journal_lines_del
+          BEFORE DELETE ON journal_lines
+          BEGIN
+            SELECT RAISE(ABORT, 'Immutable Ledger: journal_lines cannot be deleted.');
+          END;
+      `);
+    }
+  });
+  resetTx();
+  invalidateCache();
+  return { ok: true };
 }
 

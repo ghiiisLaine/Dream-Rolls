@@ -12,6 +12,7 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react';
+import { isTauriRuntime } from '../lib/apiClient.ts';
 import { POSTGRESQL_DDL_REFERENCE } from '../shared/postgresReference.ts';
 import {
   formatCentavos,
@@ -116,7 +117,7 @@ export const LedgerSyncWorkspace: React.FC<LedgerSyncWorkspaceProps> = ({
             automated ledger &amp; sync
           </h1>
           <p className="mt-0.5 text-sm text-[#765F59]">
-            Zero-void append-only journal entries with IndexedDB offline conflict resolution.
+            Zero-void append-only journal entries with automatic offline conflict resolution.
           </p>
         </div>
 
@@ -139,17 +140,76 @@ export const LedgerSyncWorkspace: React.FC<LedgerSyncWorkspaceProps> = ({
           >
             Offline Outbox &amp; Conflicts {outbox.length > 0 ? `(${outbox.length})` : ''}
           </button>
-          <button
-            type="button"
-            onClick={() => setSubTab('postgres')}
-            className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              subTab === 'postgres' ? 'bg-white text-[#9E1B24] shadow-xs' : 'text-[#765F59] hover:text-[#2A1815]'
-            }`}
-          >
-            PostgreSQL DDL
-          </button>
+          {!isTauriRuntime() && (
+            <button
+              type="button"
+              onClick={() => setSubTab('postgres')}
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                subTab === 'postgres' ? 'bg-white text-[#9E1B24] shadow-xs' : 'text-[#765F59] hover:text-[#2A1815]'
+              }`}
+            >
+              PostgreSQL DDL
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Today's Shift Sales Summary (Z-Reading) */}
+      {(() => {
+        const todayPrefix = new Date().toISOString().slice(0, 10);
+        const todayJournals = journals.filter((je) => je.createdAt.startsWith(todayPrefix));
+        let cashToday = 0;
+        let ewalletToday = 0;
+        let salesToday = 0;
+        let ordersToday = 0;
+        for (const je of todayJournals) {
+          if (je.eventType === 'pos_walkin_sale' || je.eventType === 'preorder_pickup_clearing') {
+            ordersToday += 1;
+          }
+          for (const l of je.lines) {
+            if (l.accountCode === '1010') cashToday += l.debitCentavos;
+            if (l.accountCode === '1020') ewalletToday += l.debitCentavos;
+            if (l.accountCode === '4010') salesToday += l.creditCentavos;
+          }
+        }
+        return (
+          <div className="rounded-2xl border border-[#EBDCCB] bg-[#FFFDF7] p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#F3E9DB]">
+              <div>
+                <h2 className="font-display text-base font-bold text-[#9E1B24]">
+                  Today&apos;s Shift Sales Summary (Z-Reading)
+                </h2>
+                <p className="text-[11px] text-[#765F59]">
+                  Live cash drawer &amp; e-wallet totals for {todayPrefix}
+                </p>
+              </div>
+              <span className="rounded-md bg-[#F9F3E9] px-2.5 py-1 font-mono text-xs font-semibold text-[#2A1815] tabular-nums">
+                {ordersToday} completed {ordersToday === 1 ? 'order' : 'orders'}
+              </span>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-3">
+              <div className="rounded-xl border border-[#F3E9DB] bg-white p-3">
+                <p className="text-[11px] font-medium text-[#765F59]">Realized Sales</p>
+                <p className="mt-0.5 font-mono text-lg sm:text-xl font-bold text-[#9E1B24] tabular-nums">
+                  {formatCentavos(salesToday)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#F3E9DB] bg-white p-3">
+                <p className="text-[11px] font-medium text-[#765F59]">Cash Drawer</p>
+                <p className="mt-0.5 font-mono text-lg sm:text-xl font-bold text-[#15803D] tabular-nums">
+                  {formatCentavos(cashToday)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#F3E9DB] bg-white p-3">
+                <p className="text-[11px] font-medium text-[#765F59]">GCash / Maya</p>
+                <p className="mt-0.5 font-mono text-lg sm:text-xl font-bold text-[#4B77BE] tabular-nums">
+                  {formatCentavos(ewalletToday)}
+                </p>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Trial Balance Integrity Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -189,7 +249,7 @@ export const LedgerSyncWorkspace: React.FC<LedgerSyncWorkspaceProps> = ({
         </div>
 
         <div className="rounded-xl border border-[#EBDCCB] bg-white p-4">
-          <p className="text-xs font-medium text-[#765F59]">IndexedDB Outbox</p>
+          <p className="text-xs font-medium text-[#765F59]">Offline Queue</p>
           <p
             className={`mt-1 font-mono text-xl font-bold tabular-nums ${
               conflictCount > 0
@@ -369,7 +429,7 @@ export const LedgerSyncWorkspace: React.FC<LedgerSyncWorkspaceProps> = ({
             <div className="flex items-center justify-between rounded-xl border border-[#EBDCCB] bg-white px-5 py-4">
               <div>
                 <h2 className="font-display text-lg font-bold text-[#2A1815]">
-                  IndexedDB Offline Mutation Outbox
+                  Offline Sync Queue
                 </h2>
                 <p className="text-xs text-[#765F59]">
                   Idempotent UUID-keyed transactions queued while disconnected.

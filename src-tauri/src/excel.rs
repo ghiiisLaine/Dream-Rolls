@@ -15,7 +15,7 @@ pub fn generate_excel_workbook(
     let mut wb = Workbook::new();
 
     let header_fmt = Format::new().set_bold();
-    let peso_fmt = Format::new().set_num_format("₱#,##0.00");
+    let peso_fmt = Format::new().set_num_format("₱#,##0");
 
     // Sheet 1: Executive Summary & Charts
     {
@@ -197,10 +197,10 @@ pub fn generate_excel_workbook(
         }
     }
 
-    // Sheet 5: Pre-Orders & Loyalty
+    // Sheet 5: Pre-Orders
     {
         let ws = wb.add_worksheet();
-        ws.set_name("Pre-Orders & Loyalty").ok();
+        ws.set_name("Pre-Orders").ok();
         for (col, title) in [
             (0, "QR Code"),
             (1, "Customer"),

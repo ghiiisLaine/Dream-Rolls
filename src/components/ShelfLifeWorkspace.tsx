@@ -141,7 +141,7 @@ export const ShelfLifeWorkspace: React.FC<ShelfLifeWorkspaceProps> = ({
             className="inline-flex items-center gap-2 rounded-xl bg-[#4B77BE] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#3A62A3] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ChefHat className="h-4 w-4" />
-            Kitchen Lead: Add Batches
+            Add Batches
           </button>
         </div>
       </div>

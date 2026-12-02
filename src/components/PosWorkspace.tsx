@@ -575,7 +575,7 @@ export const PosWorkspace: React.FC<PosWorkspaceProps> = ({
                 <CheckCircle2 className="h-6 w-6 text-[#15803D]" />
                 <div>
                   <h3 className="font-display text-xl font-bold text-[#2A1815]">
-                    {receipt.isOfflineQueued ? 'Queued Offline in IndexedDB' : 'Sale Posted to Ledger'}
+                    {receipt.isOfflineQueued ? 'Saved Offline — Pending Sync' : 'Sale Posted to Ledger'}
                   </h3>
                   <p className="font-mono text-xs text-[#765F59]">
                     {receipt.receiptCode}

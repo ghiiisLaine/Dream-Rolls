@@ -294,7 +294,16 @@ pub struct CustomProductInput {
     pub default_shelf_life_hours: i64,
     #[serde(default = "default_accent")]
     pub accent_color: String,
+    pub image_url: Option<String>,
     pub components: Option<Vec<CustomProductComponentInput>>,
+}
+
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: serde::Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -305,6 +314,9 @@ pub struct UpdateProductInput {
     pub unit_cost_centavos: Option<i64>,
     pub default_shelf_life_hours: Option<i64>,
     pub accent_color: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub image_url: Option<Option<String>>,
+    pub components: Option<Vec<CustomProductComponentInput>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

@@ -27,6 +27,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { saveExportFile } from '../lib/apiClient.ts';
 import {
   formatCentavos,
   getShelfLifeStatus,
@@ -46,6 +47,7 @@ interface BackupWorkspaceProps {
   onDownloadJsonBackup: () => Promise<boolean>;
   onImportJsonBackup: (bundle: FullBackupBundle) => Promise<boolean>;
   onDownloadExcelAnalytics: () => Promise<boolean>;
+  onResetStoreData: () => Promise<boolean>;
 }
 
 export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
@@ -58,11 +60,14 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
   onDownloadJsonBackup,
   onImportJsonBackup,
   onDownloadExcelAnalytics,
+  onResetStoreData,
 }) => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [downloadingJson, setDownloadingJson] = useState(false);
   const [downloadingExcel, setDownloadingExcel] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [selectedFileName, setSelectedFileName] = useState<string | null>(null);
   const [parsedBundle, setParsedBundle] = useState<FullBackupBundle | null>(null);
   const [parseError, setParseError] = useState<string | null>(null);
@@ -144,7 +149,7 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
     }
   };
 
-  const handleDownloadCsvFallback = () => {
+  const handleDownloadCsvFallback = async () => {
     const safeCsv = (v: string | number) => {
       const s = String(v);
       const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
@@ -160,7 +165,7 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
           return [
             p.sku,
             p.name,
-            (p.retailPriceCentavos / 100).toFixed(2),
+            Math.round(p.retailPriceCentavos / 100),
             w,
             o,
             w + o,
@@ -169,14 +174,8 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
     ];
     const csv = rows.map((r) => r.map(safeCsv).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `dreamrolls-stock-summary-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const filename = `dreamrolls-stock-summary-${new Date().toISOString().slice(0, 10)}.csv`;
+    await saveExportFile(filename, blob);
   };
 
   const parseBackupFile = async (file: File) => {
@@ -901,6 +900,57 @@ export const BackupWorkspace: React.FC<BackupWorkspaceProps> = ({
               </ResponsiveContainer>
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Section 3: Start Fresh Store (Clear Demo / Sample Transactions) */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#EBDCCB] bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h3 className="font-display text-base font-bold text-[#2A1815]">
+            Start Fresh Store (Clear Demo Data)
+          </h3>
+          <p className="mt-0.5 text-xs text-[#765F59]">
+            Clears all sample batches, pre-orders, and ledger journals so you can start a real store day from zero. Your Menu items &amp; Chart of Accounts stay intact.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {confirmReset ? (
+            <>
+              <button
+                type="button"
+                disabled={resetting}
+                onClick={async () => {
+                  setResetting(true);
+                  try {
+                    const ok = await onResetStoreData();
+                    if (ok) setConfirmReset(false);
+                  } finally {
+                    setResetting(false);
+                  }
+                }}
+                className="rounded-xl bg-[#B91C1C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#991B1B] disabled:opacity-50 cursor-pointer"
+              >
+                {resetting ? 'Resetting...' : 'Confirm Clear Data'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="rounded-xl border border-[#EBDCCB] bg-white px-3 py-2 text-xs font-semibold text-[#765F59] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              disabled={isOffline}
+              onClick={() => setConfirmReset(true)}
+              className="rounded-xl border border-[#9E1B24]/40 bg-[#FAF5F2] px-4 py-2 text-xs font-semibold text-[#9E1B24] hover:bg-[#9E1B24] hover:text-white disabled:opacity-45 transition-colors cursor-pointer"
+            >
+              Clear Demo Data
+            </button>
+          )}
         </div>
       </div>
     </div>

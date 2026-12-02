@@ -2144,7 +2144,7 @@ pub fn create_custom_product(
 
     tx.execute(
         "INSERT INTO products (id, sku, name, category, retail_price_centavos, unit_cost_centavos, default_shelf_life_hours, image_url, visual_key, accent_color)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         params![
             id,
             clean_sku,
@@ -2153,6 +2153,7 @@ pub fn create_custom_product(
             input.retail_price_centavos,
             computed_cost,
             input.default_shelf_life_hours,
+            input.image_url,
             visual_key,
             accent
         ],
@@ -2181,16 +2182,18 @@ pub fn update_product(
     let tx = conn.transaction()?;
     let existing = tx
         .query_row(
-            "SELECT name, retail_price_centavos, unit_cost_centavos, default_shelf_life_hours, accent_color
+            "SELECT name, category, retail_price_centavos, unit_cost_centavos, default_shelf_life_hours, accent_color, image_url
              FROM products WHERE id = ?1 AND is_active = 1",
             params![product_id],
             |r| {
                 Ok((
                     r.get::<_, String>(0)?,
-                    r.get::<_, i64>(1)?,
+                    r.get::<_, String>(1)?,
                     r.get::<_, i64>(2)?,
                     r.get::<_, i64>(3)?,
-                    r.get::<_, String>(4)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, Option<String>>(6)?,
                 ))
             },
         )
@@ -2211,7 +2214,8 @@ pub fn update_product(
         }
         None => existing.0,
     };
-    let next_price = input.retail_price_centavos.unwrap_or(existing.1);
+    let category = existing.1;
+    let next_price = input.retail_price_centavos.unwrap_or(existing.2);
     if next_price <= 0 {
         return Err(DomainError::new(
             "Retail price must be greater than zero.",
@@ -2219,7 +2223,7 @@ pub fn update_product(
             "INVALID_PRICE",
         ));
     }
-    let next_cost = input.unit_cost_centavos.unwrap_or(existing.2);
+    let mut next_cost = input.unit_cost_centavos.unwrap_or(existing.3);
     if next_cost < 0 {
         return Err(DomainError::new(
             "Unit cost cannot be negative.",
@@ -2229,7 +2233,7 @@ pub fn update_product(
     }
     let next_shelf = input
         .default_shelf_life_hours
-        .unwrap_or(existing.3)
+        .unwrap_or(existing.4)
         .clamp(1, 72);
     let next_accent = input
         .accent_color
@@ -2237,13 +2241,75 @@ pub fn update_product(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| s.to_string())
-        .unwrap_or(existing.4);
+        .unwrap_or(existing.5);
+    let next_image_url = match input.image_url {
+        Some(opt) => opt,
+        None => existing.6,
+    };
+
+    if category == "combo_box" {
+        if let Some(comps) = input.components {
+            if comps.is_empty() {
+                return Err(DomainError::new(
+                    "Combo box must include at least one single crepe roll component.",
+                    400,
+                    "MISSING_COMPONENTS",
+                ));
+            }
+            let mut merged: HashMap<String, i64> = HashMap::new();
+            for c in comps {
+                *merged.entry(c.component_product_id).or_insert(0) += c.required_qty.max(1);
+            }
+            let mut computed_cost: i64 = 0;
+            for (comp_id, req_qty) in &merged {
+                let row = tx
+                    .query_row(
+                        "SELECT unit_cost_centavos, category FROM products WHERE id = ?1",
+                        params![comp_id],
+                        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+                    )
+                    .optional()?;
+                match row {
+                    Some((ucost, cat)) if cat == "single_roll" => {
+                        computed_cost += ucost * req_qty;
+                    }
+                    _ => {
+                        return Err(DomainError::new(
+                            "Combo components must be valid single crepe rolls.",
+                            400,
+                            "INVALID_COMPONENT",
+                        ));
+                    }
+                }
+            }
+            next_cost = computed_cost;
+
+            tx.execute(
+                "DELETE FROM combo_components WHERE combo_product_id = ?1",
+                params![product_id],
+            )?;
+            for (comp_id, req_qty) in &merged {
+                tx.execute(
+                    "INSERT INTO combo_components (combo_product_id, component_product_id, required_qty) VALUES (?1, ?2, ?3)",
+                    params![product_id, comp_id, req_qty],
+                )?;
+            }
+        }
+    }
 
     tx.execute(
         "UPDATE products
-         SET name = ?1, retail_price_centavos = ?2, unit_cost_centavos = ?3, default_shelf_life_hours = ?4, accent_color = ?5
-         WHERE id = ?6",
-        params![next_name, next_price, next_cost, next_shelf, next_accent, product_id],
+         SET name = ?1, retail_price_centavos = ?2, unit_cost_centavos = ?3, default_shelf_life_hours = ?4, accent_color = ?5, image_url = ?6
+         WHERE id = ?7",
+        params![
+            next_name,
+            next_price,
+            next_cost,
+            next_shelf,
+            next_accent,
+            next_image_url,
+            product_id
+        ],
     )?;
 
     tx.commit()?;
@@ -2859,4 +2925,26 @@ pub fn import_full_database_backup(
         "preorders": t.preorders.len(),
         "journals": t.journal_entries.len(),
     }))
+}
+
+pub fn reset_store_transactions(conn: &mut Connection) -> Result<Value, DomainError> {
+    let tx = conn.transaction()?;
+    tx.execute_batch(
+        "
+        DROP TRIGGER IF EXISTS trg_immutable_journal_entries_upd;
+        DROP TRIGGER IF EXISTS trg_immutable_journal_entries_del;
+        DROP TRIGGER IF EXISTS trg_immutable_journal_lines_upd;
+        DROP TRIGGER IF EXISTS trg_immutable_journal_lines_del;
+        DELETE FROM idempotency_receipts;
+        DELETE FROM loyalty_events;
+        DELETE FROM preorders;
+        DELETE FROM journal_lines;
+        DELETE FROM journal_entries;
+        DELETE FROM production_batches;
+        DELETE FROM customers;
+        ",
+    )?;
+    tx.execute_batch(IMMUTABILITY_TRIGGERS_SQL)?;
+    tx.commit()?;
+    Ok(json!({ "ok": true }))
 }

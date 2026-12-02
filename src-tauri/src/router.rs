@@ -253,6 +253,14 @@ pub fn dispatch(state: &DbState, method: &str, full_path: &str, body: Option<Val
             })
         }
 
+        ("POST", "/api/store/reset") => {
+            let mut conn = state.conn.lock().unwrap();
+            db::reset_store_transactions(&mut conn).and_then(|_| {
+                let snap = db::get_store_snapshot(&conn)?;
+                Ok(ApiResponse::json(200, json!({ "ok": true, "snapshot": snap })))
+            })
+        }
+
         ("POST", "/api/export/excel") => {
             let input = parse_body::<ExcelExportInput>(body).unwrap_or_default();
             let conn = state.conn.lock().unwrap();

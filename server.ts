@@ -16,6 +16,7 @@ import {
   importFullDatabaseBackup,
   reallocateBatchPool,
   reallocateSkuOnlineToWalkIn,
+  resetStoreTransactions,
   simulateTerminal2Sale,
   sqlite,
   updateProduct,
@@ -95,6 +96,7 @@ const customProductSchema = z.object({
   unitCostCentavos: z.number().int().min(0).max(5000000),
   defaultShelfLifeHours: z.number().int().min(2).max(72).default(18),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#9E1B24'),
+  imageUrl: z.string().max(2_000_000).nullable().optional(),
   components: z
     .array(
       z.object({
@@ -361,7 +363,7 @@ export function createApiApp() {
     }
   });
 
-  // Back-Office Menu Editor: Edit existing menu item price / name / cost / shelf life
+  // Back-Office Menu Editor: Edit existing menu item price / name / cost / shelf life / photo / combo components
   app.put('/api/products/:id', (req, res) => {
     try {
       const parsed = z
@@ -371,6 +373,15 @@ export function createApiApp() {
           unitCostCentavos: z.number().int().min(0).max(5000000).optional(),
           defaultShelfLifeHours: z.number().int().min(1).max(72).optional(),
           accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+          imageUrl: z.string().max(2_000_000).nullable().optional(),
+          components: z
+            .array(
+              z.object({
+                componentProductId: z.string().min(1),
+                requiredQty: z.number().int().positive().max(24),
+              })
+            )
+            .optional(),
         })
         .parse(req.body);
       const result = updateProduct(req.params.id, parsed);
@@ -446,6 +457,19 @@ export function createApiApp() {
       res.json({
         ok: true,
         restoredCounts,
+        snapshot: getStoreSnapshot(),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  // Start Fresh Store: Clears demo/transactional records while preserving Menu & Chart of Accounts
+  app.post('/api/store/reset', (_req, res) => {
+    try {
+      resetStoreTransactions();
+      res.json({
+        ok: true,
         snapshot: getStoreSnapshot(),
       });
     } catch (err) {

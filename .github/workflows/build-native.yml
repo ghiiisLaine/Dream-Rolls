@@ -170,16 +170,17 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.1.0-rust
-          name: "Dream Rolls POS v1.1.0 — Windows (.exe) & Android (.apk)"
+          tag_name: v1.2.0-rust
+          name: "Dream Rolls POS v1.2.0 — Windows (.exe) & Android (.apk)"
           body: |
-            Standalone offline-first **Dream Rolls POS v1.1.0** built with **Rust + Tauri v2** and an embedded local **SQLite** database (`rusqlite`). No internet or server required — share these files directly to any Windows PC or Android device.
+            Standalone offline-first **Dream Rolls POS v1.2.0** built with **Rust + Tauri v2** and an embedded local **SQLite** database (`rusqlite`). No internet or server required — share these files directly to any Windows PC or Android device.
 
-            ### What's New in v1.1.0
-            - **Menu Editor:** Edit item prices/details, add new crepe rolls or combo boxes, and remove items.
-            - **Live Spreadsheet Viewer:** View Inventory, Trial Balance, Journal Ledger, and Pre-Orders in-app with 1-click **Copy for Google Sheets** & **Print / PDF**.
-            - **Streamlined Checkout:** Customer loyalty removed across the app; clean whole-peso PHP display; Counter Order pinned on the right with 4 items per row on PC.
-            - **Mobile & Tablet Polish:** Locked mobile zoom, 3-per-row compact mobile menu, red **Checkout** jump button (phone & tablet), and phone-only **Pickup** symbol button on Express Pickup.
+            ### What's New in v1.2.0
+            - **Native Rust File Saving:** `.json` backups, `.xlsx` workbooks, and `.csv` exports now write directly to your device's Downloads/Documents folder on both Android `.apk` and Windows `.exe`.
+            - **Menu Editor Photos & Combo Editing:** Attach/replace/remove custom product photos (compressed offline in SQLite) and edit Combo Box component rolls directly.
+            - **Today's Shift Sales Summary (Z-Reading):** Live daily Cash Drawer, GCash/Maya, and Realized Sales totals at the top of Ledger & Sync.
+            - **Start Fresh Store:** Clear sample demo batches, pre-orders, and journals while preserving your Menu & Chart of Accounts.
+            - **Cleaner Cashier UI:** Automatic non-clickable Wi-Fi status icon in the top bar, removed technical jargon (`IndexedDB`), removed Chiller role, and removed dev-only controls in the native app.
 
             ### Downloads
             - **Windows Installer:** `Dream-Rolls-POS-Ledger-Windows-Setup.exe`

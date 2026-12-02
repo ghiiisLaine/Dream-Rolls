@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   Edit3,
+  ImagePlus,
   Plus,
   Search,
   Sparkles,
@@ -24,6 +25,7 @@ interface MenuEditorWorkspaceProps {
     unitCostCentavos: number;
     defaultShelfLifeHours: number;
     accentColor: string;
+    imageUrl?: string | null;
     components?: { componentProductId: string; requiredQty: number }[];
   }) => Promise<boolean>;
   onUpdateProduct: (
@@ -34,9 +36,48 @@ interface MenuEditorWorkspaceProps {
       unitCostCentavos?: number;
       defaultShelfLifeHours?: number;
       accentColor?: string;
+      imageUrl?: string | null;
+      components?: { componentProductId: string; requiredQty: number }[];
     }
   ) => Promise<boolean>;
   onDeleteProduct: (productId: string) => Promise<boolean>;
+}
+
+/**
+ * Resizes and compresses a picked image file to a compact offline JPEG data URL (~30KB)
+ * so custom product photos persist inside local SQLite and JSON Device Handoff backups.
+ */
+async function compressImageToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image format.'));
+      img.onload = () => {
+        const maxW = 640;
+        const maxH = 480;
+        let { width, height } = img;
+        const scale = Math.min(1, maxW / width, maxH / height);
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas unavailable.'));
+          return;
+        }
+        ctx.fillStyle = '#FFFDF7';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
@@ -54,6 +95,11 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
   const [editPricePesos, setEditPricePesos] = useState('');
   const [editCostPesos, setEditCostPesos] = useState('');
   const [editShelfHours, setEditShelfHours] = useState('');
+  const [editImageUrl, setEditImageUrl] = useState<string | null>(null);
+  const [editImageDirty, setEditImageDirty] = useState(false);
+  const [editComponents, setEditComponents] = useState<
+    { componentProductId: string; requiredQty: number }[]
+  >([]);
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Confirm delete state
@@ -69,6 +115,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
   const [newCostPesos, setNewCostPesos] = useState('135');
   const [newShelfHours, setNewShelfHours] = useState('18');
   const [newAccent, setNewAccent] = useState('#9E1B24');
+  const [newImageUrl, setNewImageUrl] = useState<string | null>(null);
   const [comboComponents, setComboComponents] = useState<
     { componentProductId: string; requiredQty: number }[]
   >([]);
@@ -76,6 +123,11 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
 
   const singleRolls = useMemo(
     () => products.filter((p) => p.category === 'single_roll'),
+    [products]
+  );
+
+  const productNameById = useMemo(
+    () => new Map(products.map((p) => [p.id, p.name])),
     [products]
   );
 
@@ -95,25 +147,43 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
     setEditPricePesos(String(Math.round(p.retailPriceCentavos / 100)));
     setEditCostPesos(String(Math.round(p.unitCostCentavos / 100)));
     setEditShelfHours(String(p.defaultShelfLifeHours));
+    setEditImageUrl(p.imageUrl);
+    setEditImageDirty(false);
+    setEditComponents(
+      p.category === 'combo_box'
+        ? (p.components ?? []).map((c) => ({
+            componentProductId: c.componentProductId,
+            requiredQty: c.requiredQty,
+          }))
+        : []
+    );
   };
 
   const cancelEdit = () => {
     setEditingId(null);
   };
 
-  const handleSaveEdit = async (productId: string) => {
+  const handleSaveEdit = async (p: Product) => {
     const pricePesos = Math.round(Number(editPricePesos));
     const costPesos = Math.round(Number(editCostPesos));
     if (!editName.trim() || !Number.isFinite(pricePesos) || pricePesos <= 0) return;
+    if (p.category === 'combo_box' && editComponents.length === 0) return;
 
     setSavingEdit(true);
     try {
-      const ok = await onUpdateProduct(productId, {
+      const payload: Parameters<MenuEditorWorkspaceProps['onUpdateProduct']>[1] = {
         name: editName.trim(),
         retailPriceCentavos: pricePesos * 100,
         unitCostCentavos: Math.max(0, Number.isFinite(costPesos) ? costPesos : 0) * 100,
         defaultShelfLifeHours: Math.max(1, Math.min(72, Math.round(Number(editShelfHours) || 18))),
-      });
+      };
+      if (editImageDirty) {
+        payload.imageUrl = editImageUrl;
+      }
+      if (p.category === 'combo_box') {
+        payload.components = editComponents;
+      }
+      const ok = await onUpdateProduct(p.id, payload);
       if (ok) setEditingId(null);
     } finally {
       setSavingEdit(false);
@@ -138,6 +208,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
     setNewCostPesos('135');
     setNewShelfHours('18');
     setNewAccent('#9E1B24');
+    setNewImageUrl(null);
     setComboComponents([{ componentProductId: singleRolls[0]?.id ?? '', requiredQty: 1 }]);
     setShowAddModal(true);
   };
@@ -166,6 +237,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
         unitCostCentavos: newCategory === 'single_roll' ? Math.max(0, costPesos) * 100 : 0,
         defaultShelfLifeHours: Math.max(2, Math.min(72, Math.round(Number(newShelfHours) || 18))),
         accentColor: newAccent,
+        imageUrl: newImageUrl,
         components: newCategory === 'combo_box' ? comboComponents : undefined,
       });
       if (ok) setShowAddModal(false);
@@ -180,13 +252,13 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-xs font-semibold tracking-wide text-[#4B77BE]">
-            Storefront Catalog · Prices &amp; Items
+            Storefront Catalog · Prices, Photos &amp; Combos
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#9E1B24] lowercase">
             menu editor
           </h1>
           <p className="mt-0.5 text-sm text-[#765F59]">
-            Edit item prices, add new flavors or combo boxes, and remove items from Counter POS.
+            Edit item prices, custom photos, combo box rolls, add new items, or remove items from Counter POS.
           </p>
         </div>
 
@@ -257,64 +329,188 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
             return (
               <div
                 key={p.id}
-                className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5 hover:bg-[#FFFDF7]"
+                className="flex flex-col gap-3 px-4 py-3.5 sm:px-5 hover:bg-[#FFFDF7]"
               >
                 {isEditing ? (
-                  <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-end">
-                    <div className="flex-1">
-                      <label className="block text-[11px] font-semibold text-[#765F59]">Item Name</label>
-                      <input
-                        type="text"
-                        value={editName}
-                        onChange={(e) => setEditName(e.target.value)}
-                        className="mt-1 w-full rounded-lg border border-[#4B77BE] bg-white px-3 py-1.5 text-base sm:text-sm font-semibold text-[#2A1815] focus:outline-none"
-                      />
+                  <div className="space-y-3 rounded-xl border border-[#4B77BE]/30 bg-[#FFFDF7] p-3.5">
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                      <div className="flex-1">
+                        <label className="block text-[11px] font-semibold text-[#765F59]">Item Name</label>
+                        <input
+                          type="text"
+                          value={editName}
+                          onChange={(e) => setEditName(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-[#4B77BE] bg-white px-3 py-1.5 text-base sm:text-sm font-semibold text-[#2A1815] focus:outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 sm:flex sm:items-end">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#765F59]">Price (₱)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            value={editPricePesos}
+                            onChange={(e) => setEditPricePesos(e.target.value)}
+                            className="mt-1 w-full sm:w-24 rounded-lg border border-[#4B77BE] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm text-[#2A1815] focus:outline-none"
+                          />
+                        </div>
+                        {p.category === 'single_roll' ? (
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#765F59]">Cost (₱)</label>
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              value={editCostPesos}
+                              onChange={(e) => setEditCostPesos(e.target.value)}
+                              className="mt-1 w-full sm:w-24 rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm text-[#2A1815] focus:border-[#4B77BE] focus:outline-none"
+                            />
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="block text-[11px] font-semibold text-[#765F59]">Cost</label>
+                            <div className="mt-1 rounded-lg border border-[#EBDCCB] bg-[#F9F3E9] px-2.5 py-1.5 text-xs text-[#765F59]">
+                              Auto-summed
+                            </div>
+                          </div>
+                        )}
+                        <div>
+                          <label className="block text-[11px] font-semibold text-[#765F59]">Shelf (h)</label>
+                          <input
+                            type="number"
+                            min="1"
+                            max="72"
+                            value={editShelfHours}
+                            onChange={(e) => setEditShelfHours(e.target.value)}
+                            className="mt-1 w-full sm:w-20 rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm text-[#2A1815] focus:border-[#4B77BE] focus:outline-none"
+                          />
+                        </div>
+                      </div>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 sm:flex sm:items-end">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-[#765F59]">Price (₱)</label>
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={editPricePesos}
-                          onChange={(e) => setEditPricePesos(e.target.value)}
-                          className="mt-1 w-full sm:w-24 rounded-lg border border-[#4B77BE] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm text-[#2A1815] focus:outline-none"
+
+                    {/* Product Photo Uploader in Edit Mode */}
+                    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-[#EBDCCB] bg-white p-2.5">
+                      {editImageUrl ? (
+                        <img
+                          src={editImageUrl}
+                          alt={editName}
+                          className="h-12 w-16 rounded-md object-cover border border-[#EBDCCB]"
                         />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-[#765F59]">Cost (₱)</label>
-                        <input
-                          type="number"
-                          min="0"
-                          step="1"
-                          value={editCostPesos}
-                          onChange={(e) => setEditCostPesos(e.target.value)}
-                          className="mt-1 w-full sm:w-24 rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm text-[#2A1815] focus:border-[#4B77BE] focus:outline-none"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold text-[#765F59]">Shelf (h)</label>
-                        <input
-                          type="number"
-                          min="1"
-                          max="72"
-                          value={editShelfHours}
-                          onChange={(e) => setEditShelfHours(e.target.value)}
-                          className="mt-1 w-full sm:w-20 rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 font-mono text-base sm:text-sm text-[#2A1815] focus:border-[#4B77BE] focus:outline-none"
-                        />
+                      ) : (
+                        <div className="flex h-12 w-16 items-center justify-center rounded-md border border-dashed border-[#EBDCCB] bg-[#F9F3E9] text-[#765F59]">
+                          <ImagePlus className="h-4 w-4" />
+                        </div>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-3 py-1.5 text-xs font-semibold text-[#4B77BE] hover:bg-[#F9F3E9] cursor-pointer">
+                          <ImagePlus className="h-3.5 w-3.5" />
+                          {editImageUrl ? 'Replace Photo' : 'Attach Photo'}
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              try {
+                                const dataUrl = await compressImageToDataUrl(file);
+                                setEditImageUrl(dataUrl);
+                                setEditImageDirty(true);
+                              } catch {
+                                // Ignore invalid image files
+                              }
+                            }}
+                          />
+                        </label>
+                        {editImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditImageUrl(null);
+                              setEditImageDirty(true);
+                            }}
+                            className="rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] hover:bg-[#FAF5F2] cursor-pointer"
+                          >
+                            Remove Photo
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={savingEdit}
-                        onClick={() => void handleSaveEdit(p.id)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-[#15803D] px-3 py-2 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50 cursor-pointer"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        {savingEdit ? 'Saving...' : 'Save'}
-                      </button>
+
+                    {/* Combo Box Component Rolls Editor */}
+                    {p.category === 'combo_box' && (
+                      <div className="space-y-2 rounded-lg border border-[#EBDCCB] bg-white p-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-[#2A1815]">
+                            Combo Box Component Rolls
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditComponents((prev) => [
+                                ...prev,
+                                { componentProductId: singleRolls[0]?.id ?? '', requiredQty: 1 },
+                              ])
+                            }
+                            className="text-xs font-semibold text-[#4B77BE] hover:underline cursor-pointer"
+                          >
+                            + Add roll
+                          </button>
+                        </div>
+                        {editComponents.map((c, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <select
+                              value={c.componentProductId}
+                              onChange={(e) =>
+                                setEditComponents((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, componentProductId: e.target.value } : row
+                                  )
+                                )
+                              }
+                              className="flex-1 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-2.5 py-1.5 text-base sm:text-xs"
+                            >
+                              {singleRolls.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.name}
+                                </option>
+                              ))}
+                            </select>
+                            <input
+                              type="number"
+                              min={1}
+                              max={24}
+                              value={c.requiredQty}
+                              onChange={(e) =>
+                                setEditComponents((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, requiredQty: Math.max(1, Number(e.target.value) || 1) }
+                                      : row
+                                  )
+                                )
+                              }
+                              className="w-16 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-2 py-1.5 text-center font-mono text-base sm:text-xs"
+                            />
+                            {editComponents.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditComponents((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="p-1 text-[#765F59] hover:text-[#9E1B24] cursor-pointer"
+                                aria-label="Remove component roll"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2">
                       <button
                         type="button"
                         onClick={cancelEdit}
@@ -322,16 +518,33 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                       >
                         Cancel
                       </button>
+                      <button
+                        type="button"
+                        disabled={savingEdit}
+                        onClick={() => void handleSaveEdit(p)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#15803D] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#166534] disabled:opacity-50 cursor-pointer"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        {savingEdit ? 'Saving...' : 'Save Changes'}
+                      </button>
                     </div>
                   </div>
                 ) : (
-                  <>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className="h-3 w-3 shrink-0 rounded-full"
-                        style={{ backgroundColor: p.accentColor }}
-                        aria-hidden="true"
-                      />
+                      {p.imageUrl ? (
+                        <img
+                          src={p.imageUrl}
+                          alt={p.name}
+                          className="h-10 w-12 shrink-0 rounded-lg object-cover border border-[#EBDCCB]"
+                        />
+                      ) : (
+                        <span
+                          className="h-3 w-3 shrink-0 rounded-full ml-1.5 mr-1.5"
+                          style={{ backgroundColor: p.accentColor }}
+                          aria-hidden="true"
+                        />
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-display text-sm sm:text-base font-bold text-[#2A1815] lowercase">
@@ -349,6 +562,17 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                           {' · '}Cost: {formatCentavos(p.unitCostCentavos)}
                           {' · '}Shelf life: {p.defaultShelfLifeHours}h
                         </p>
+                        {p.category === 'combo_box' && p.components && p.components.length > 0 && (
+                          <p className="mt-0.5 text-[11px] text-[#765F59]">
+                            Includes:{' '}
+                            {p.components
+                              .map(
+                                (c) =>
+                                  `${c.requiredQty}× ${productNameById.get(c.componentProductId) ?? c.componentProductId}`
+                              )
+                              .join(', ')}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -380,7 +604,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                             className="inline-flex items-center gap-1.5 rounded-lg border border-[#EBDCCB] bg-white px-3 py-1.5 text-xs font-semibold text-[#4B77BE] hover:bg-[#F9F3E9] cursor-pointer"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
-                            Edit Price / Info
+                            Edit
                           </button>
                           <button
                             type="button"
@@ -397,7 +621,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                         </>
                       )}
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
             );
@@ -415,7 +639,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                   Add New Menu Item
                 </h3>
                 <p className="mt-0.5 text-xs text-[#765F59]">
-                  Add a new crepe roll flavor or combo gift box to your menu.
+                  Add a new crepe roll flavor or combo gift box with an optional photo.
                 </p>
               </div>
               <button
@@ -447,6 +671,51 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                 >
                   Combo Gift Box
                 </button>
+              </div>
+
+              {/* Optional Product Photo Upload */}
+              <div className="flex items-center gap-3 rounded-xl border border-[#EBDCCB] bg-white p-3">
+                {newImageUrl ? (
+                  <img
+                    src={newImageUrl}
+                    alt="New item preview"
+                    className="h-14 w-20 rounded-lg object-cover border border-[#EBDCCB]"
+                  />
+                ) : (
+                  <div className="flex h-14 w-20 items-center justify-center rounded-lg border border-dashed border-[#EBDCCB] bg-[#F9F3E9] text-[#765F59]">
+                    <ImagePlus className="h-5 w-5" />
+                  </div>
+                )}
+                <div className="flex flex-1 flex-wrap items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-3 py-1.5 text-xs font-semibold text-[#4B77BE] hover:bg-[#F9F3E9] cursor-pointer">
+                    <ImagePlus className="h-3.5 w-3.5" />
+                    {newImageUrl ? 'Change Photo' : 'Attach Photo (optional)'}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const dataUrl = await compressImageToDataUrl(file);
+                          setNewImageUrl(dataUrl);
+                        } catch {
+                          // Ignore invalid image files
+                        }
+                      }}
+                    />
+                  </label>
+                  {newImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setNewImageUrl(null)}
+                      className="rounded-lg border border-[#EBDCCB] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C] cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -572,7 +841,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                             )
                           )
                         }
-                        className="flex-1 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-2.5 py-1.5 text-xs"
+                        className="flex-1 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-2.5 py-1.5 text-base sm:text-xs"
                       >
                         {singleRolls.map((r) => (
                           <option key={r.id} value={r.id}>
@@ -583,7 +852,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                       <input
                         type="number"
                         min={1}
-                        max={12}
+                        max={24}
                         value={c.requiredQty}
                         onChange={(e) =>
                           setComboComponents((prev) =>
@@ -594,7 +863,7 @@ export const MenuEditorWorkspace: React.FC<MenuEditorWorkspaceProps> = ({
                             )
                           )
                         }
-                        className="w-16 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-2 py-1.5 text-center font-mono text-xs"
+                        className="w-16 rounded-lg border border-[#EBDCCB] bg-[#FFFDF7] px-2 py-1.5 text-center font-mono text-base sm:text-xs"
                       />
                       {comboComponents.length > 1 && (
                         <button
